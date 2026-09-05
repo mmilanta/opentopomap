@@ -1,0 +1,16 @@
+{
+  "options": {
+    "paths": {
+      "root": "",
+      "fonts": "fonts",
+      "styles": "styles",
+      "mbtiles": "/home/marco/Documents/openbergmap/output"
+    }
+  },
+  "styles": {},
+  "data": {
+    "sudtirol": {
+      "mbtiles": "sudtirol.mbtiles"
+    }
+  }
+}

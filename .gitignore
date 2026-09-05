@@ -1,0 +1,17 @@
+# Large data / datasets
+data/
+
+# Generated map tiles
+*.mbtiles
+output/generation.log
+
+# Large binaries & archives
+*.jar
+*.zip
+*.tif
+*.pbf
+*.gz
+
+# Python
+__pycache__/
+*.pyc

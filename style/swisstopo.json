@@ -1,0 +1,819 @@
+{
+  "version": 8,
+  "name": "OpenBergMap - Swisstopo Style",
+  "sprite": "http://localhost:8080/sprite",
+  "glyphs": "https://demotiles.maplibre.org/font/{fontstack}/{range}.pbf",
+  "sources": {
+    "openbergmap": {
+      "type": "vector",
+      "tiles": ["http://localhost:8080/data/sudtirol/{z}/{x}/{y}.pbf"],
+      "minzoom": 0,
+      "maxzoom": 14
+    },
+    "stone": {
+      "type": "vector",
+      "tiles": ["http://localhost:8080/data/stone/{z}/{x}/{y}.pbf"],
+      "minzoom": 10,
+      "maxzoom": 14
+    }
+  },
+  "layers": [
+    {
+      "id": "background",
+      "type": "background",
+      "paint": {
+        "background-color": "#f5f2eb"
+      }
+    },
+    {
+      "id": "landcover-glacier",
+      "type": "fill",
+      "source": "openbergmap",
+      "source-layer": "landcover",
+      "filter": ["==", "class", "ice"],
+      "paint": {
+        "fill-color": "#e9f2f7",
+        "fill-opacity": 0.95
+      }
+    },
+    {
+      "id": "landcover-forest",
+      "type": "fill",
+      "source": "openbergmap",
+      "source-layer": "landcover",
+      "filter": ["==", "class", "wood"],
+      "paint": {
+        "fill-color": "#c8d8bc",
+        "fill-opacity": 0.85
+      }
+    },
+    {
+      "id": "landcover-scrub",
+      "type": "fill",
+      "source": "openbergmap",
+      "source-layer": "landcover",
+      "filter": ["in", "subclass", "scrub", "heath", "shrubbery", "tundra"],
+      "paint": {
+        "fill-color": "#d3e0c2",
+        "fill-opacity": 0.75
+      }
+    },
+    {
+      "id": "landcover-bare-rock",
+      "type": "fill",
+      "source": "openbergmap",
+      "source-layer": "landcover",
+      "filter": ["==", "subclass", "bare_rock"],
+      "paint": {
+        "fill-color": "#d2ccc1",
+        "fill-opacity": 0.9
+      }
+    },
+    {
+      "id": "landcover-bare-rock-hatch",
+      "type": "fill",
+      "source": "openbergmap",
+      "source-layer": "landcover",
+      "filter": ["==", "subclass", "bare_rock"],
+      "paint": {
+        "fill-pattern": "rock_hatch"
+      }
+    },
+    {
+      "id": "landcover-bare-rock-outline",
+      "type": "line",
+      "source": "openbergmap",
+      "source-layer": "landcover",
+      "filter": ["==", "subclass", "bare_rock"],
+      "paint": {
+        "line-color": "#6f6a61",
+        "line-width": 1.3
+      }
+    },
+    {
+      "id": "landcover-scree",
+      "type": "fill",
+      "source": "openbergmap",
+      "source-layer": "landcover",
+      "filter": ["in", "subclass", "scree", "shingle"],
+      "paint": {
+        "fill-color": "#e8e4db",
+        "fill-opacity": 0.9
+      }
+    },
+    {
+      "id": "landcover-scree-dots",
+      "type": "fill",
+      "source": "openbergmap",
+      "source-layer": "landcover",
+      "filter": ["in", "subclass", "scree", "shingle"],
+      "paint": {
+        "fill-pattern": "scree_dots"
+      }
+    },
+    {
+      "id": "landcover-stone",
+      "type": "fill",
+      "source": "stone",
+      "source-layer": "stone",
+      "filter": ["==", "$type", "Polygon"],
+      "paint": {
+        "fill-color": "#b7b1a6",
+        "fill-opacity": 0.95
+      }
+    },
+    {
+      "id": "landcover-stone-outline",
+      "type": "line",
+      "source": "stone",
+      "source-layer": "stone",
+      "filter": ["==", "$type", "Polygon"],
+      "paint": {
+        "line-color": "#56524b",
+        "line-width": 2
+      }
+    },
+    {
+      "id": "landcover-sand",
+      "type": "fill",
+      "source": "openbergmap",
+      "source-layer": "landcover",
+      "filter": ["==", "class", "sand"],
+      "paint": {
+        "fill-color": "#ded6c8",
+        "fill-opacity": 0.8
+      }
+    },
+    {
+      "id": "landcover-farmland",
+      "type": "fill",
+      "source": "openbergmap",
+      "source-layer": "landcover",
+      "filter": ["==", "class", "farmland"],
+      "paint": {
+        "fill-color": "#ece6cc",
+        "fill-opacity": 0.8
+      }
+    },
+    {
+      "id": "landcover-wetland",
+      "type": "fill",
+      "source": "openbergmap",
+      "source-layer": "landcover",
+      "filter": ["==", "class", "wetland"],
+      "paint": {
+        "fill-color": "#c6dccd",
+        "fill-opacity": 0.85
+      }
+    },
+    {
+      "id": "landcover-park",
+      "type": "fill",
+      "source": "openbergmap",
+      "source-layer": "landcover",
+      "filter": ["in", "subclass", "park", "recreation_ground", "village_green", "garden", "golf_course", "flowerbed"],
+      "paint": {
+        "fill-color": "#d4e6c8",
+        "fill-opacity": 0.7
+      }
+    },
+    {
+      "id": "landcover-fell",
+      "type": "fill",
+      "source": "openbergmap",
+      "source-layer": "landcover",
+      "filter": ["==", "subclass", "fell"],
+      "paint": {
+        "fill-color": "#d8e4ae",
+        "fill-opacity": 0.85
+      }
+    },
+    {
+      "id": "landcover-grass",
+      "type": "fill",
+      "source": "openbergmap",
+      "source-layer": "landcover",
+      "filter": ["in", "subclass", "grass", "grassland", "meadow", "allotments"],
+      "paint": {
+        "fill-color": "#c6dc9e",
+        "fill-opacity": 0.75
+      }
+    },
+    {
+      "id": "stone-point",
+      "type": "symbol",
+      "source": "stone",
+      "source-layer": "stone",
+      "minzoom": 12,
+      "filter": ["==", "$type", "Point"],
+      "layout": {
+        "icon-image": "stone",
+        "icon-size": 0.8,
+        "icon-allow-overlap": false,
+        "icon-ignore-placement": false
+      }
+    },
+    {
+      "id": "landuse-residential",
+      "type": "fill",
+      "source": "openbergmap",
+      "source-layer": "landuse",
+      "filter": ["==", "class", "residential"],
+      "paint": {
+        "fill-color": "#f2efe8",
+        "fill-opacity": 0.3
+      }
+    },
+    {
+      "id": "landuse-industrial",
+      "type": "fill",
+      "source": "openbergmap",
+      "source-layer": "landuse",
+      "filter": ["==", "class", "industrial"],
+      "paint": {
+        "fill-color": "#f0ece4",
+        "fill-opacity": 0.4
+      }
+    },
+    {
+      "id": "landuse-other",
+      "type": "fill",
+      "source": "openbergmap",
+      "source-layer": "landuse",
+      "filter": ["!in", "class", "forest", "wood", "park", "residential", "industrial", "glacier"],
+      "paint": {
+        "fill-color": "#f2efe8",
+        "fill-opacity": 0.2
+      }
+    },
+    {
+      "id": "water",
+      "type": "fill",
+      "source": "openbergmap",
+      "source-layer": "water",
+      "paint": {
+        "fill-color": "#c8e5e5",
+        "fill-antialias": true
+      }
+    },
+    {
+      "id": "water-outline",
+      "type": "line",
+      "source": "openbergmap",
+      "source-layer": "water",
+      "paint": {
+        "line-color": "#b0d4d4",
+        "line-width": 0.5
+      }
+    },
+    {
+      "id": "waterway-river",
+      "type": "line",
+      "source": "openbergmap",
+      "source-layer": "waterway",
+      "filter": ["==", "class", "river"],
+      "paint": {
+        "line-color": "#c8e5e5",
+        "line-width": [
+          "interpolate", ["exponential", 1.2], ["zoom"],
+          8, 0.5,
+          12, 1.2,
+          14, 2.5
+        ]
+      }
+    },
+    {
+      "id": "waterway-stream",
+      "type": "line",
+      "source": "openbergmap",
+      "source-layer": "waterway",
+      "filter": ["!=", "class", "river"],
+      "paint": {
+        "line-color": "#c8e5e5",
+        "line-width": [
+          "interpolate", ["exponential", 1.2], ["zoom"],
+          12, 0.3,
+          14, 0.8
+        ]
+      }
+    },
+    {
+      "id": "tunnel-motorway",
+      "type": "line",
+      "source": "openbergmap",
+      "source-layer": "transportation",
+      "filter": ["all", ["==", "class", "motorway"], ["==", "brunnel", "tunnel"]],
+      "paint": {
+        "line-color": "#e0c89c",
+        "line-width": [
+          "interpolate", ["exponential", 1.2], ["zoom"],
+          6, 0.8,
+          12, 3,
+          14, 6
+        ],
+        "line-dasharray": [4, 2]
+      }
+    },
+    {
+      "id": "tunnel-trunk",
+      "type": "line",
+      "source": "openbergmap",
+      "source-layer": "transportation",
+      "filter": ["all", ["==", "class", "trunk"], ["==", "brunnel", "tunnel"]],
+      "paint": {
+        "line-color": "#e8d4a8",
+        "line-width": [
+          "interpolate", ["exponential", 1.2], ["zoom"],
+          6, 0.6,
+          12, 2.5,
+          14, 5
+        ],
+        "line-dasharray": [4, 2]
+      }
+    },
+    {
+      "id": "tunnel-other",
+      "type": "line",
+      "source": "openbergmap",
+      "source-layer": "transportation",
+      "filter": ["all", ["!in", "class", "motorway", "trunk"], ["==", "brunnel", "tunnel"]],
+      "paint": {
+        "line-color": "#d9d0c0",
+        "line-width": [
+          "interpolate", ["exponential", 1.2], ["zoom"],
+          10, 0.8,
+          14, 2
+        ],
+        "line-dasharray": [3, 2]
+      }
+    },
+    {
+      "id": "road-motorway-casing",
+      "type": "line",
+      "source": "openbergmap",
+      "source-layer": "transportation",
+      "minzoom": 5,
+      "filter": ["all", ["==", "class", "motorway"], ["!=", "brunnel", "tunnel"]],
+      "paint": {
+        "line-color": "#c09870",
+        "line-width": [
+          "interpolate", ["exponential", 1.2], ["zoom"],
+          5, 0.6,
+          10, 2.5,
+          14, 8
+        ]
+      }
+    },
+    {
+      "id": "road-motorway-fill",
+      "type": "line",
+      "source": "openbergmap",
+      "source-layer": "transportation",
+      "minzoom": 5,
+      "filter": ["all", ["==", "class", "motorway"], ["!=", "brunnel", "tunnel"]],
+      "paint": {
+        "line-color": "#f5c878",
+        "line-width": [
+          "interpolate", ["exponential", 1.2], ["zoom"],
+          5, 0.3,
+          10, 1.5,
+          14, 5
+        ]
+      }
+    },
+    {
+      "id": "road-trunk-casing",
+      "type": "line",
+      "source": "openbergmap",
+      "source-layer": "transportation",
+      "minzoom": 5,
+      "filter": ["all", ["==", "class", "trunk"], ["!=", "brunnel", "tunnel"]],
+      "paint": {
+        "line-color": "#c8a878",
+        "line-width": [
+          "interpolate", ["exponential", 1.2], ["zoom"],
+          5, 0.5,
+          10, 2,
+          14, 7
+        ]
+      }
+    },
+    {
+      "id": "road-trunk-fill",
+      "type": "line",
+      "source": "openbergmap",
+      "source-layer": "transportation",
+      "minzoom": 5,
+      "filter": ["all", ["==", "class", "trunk"], ["!=", "brunnel", "tunnel"]],
+      "paint": {
+        "line-color": "#fcd898",
+        "line-width": [
+          "interpolate", ["exponential", 1.2], ["zoom"],
+          5, 0.2,
+          10, 1.2,
+          14, 4.5
+        ]
+      }
+    },
+    {
+      "id": "road-primary-casing",
+      "type": "line",
+      "source": "openbergmap",
+      "source-layer": "transportation",
+      "minzoom": 7,
+      "filter": ["all", ["==", "class", "primary"], ["!=", "brunnel", "tunnel"]],
+      "paint": {
+        "line-color": "#b5a992",
+        "line-width": [
+          "interpolate", ["exponential", 1.2], ["zoom"],
+          7, 0.8,
+          10, 2,
+          14, 6
+        ]
+      }
+    },
+    {
+      "id": "road-primary-fill",
+      "type": "line",
+      "source": "openbergmap",
+      "source-layer": "transportation",
+      "minzoom": 7,
+      "filter": ["all", ["==", "class", "primary"], ["!=", "brunnel", "tunnel"]],
+      "paint": {
+        "line-color": "#fefbf5",
+        "line-width": [
+          "interpolate", ["exponential", 1.2], ["zoom"],
+          7, 0.4,
+          10, 1.2,
+          14, 4
+        ]
+      }
+    },
+    {
+      "id": "road-secondary-casing",
+      "type": "line",
+      "source": "openbergmap",
+      "source-layer": "transportation",
+      "minzoom": 9,
+      "filter": ["all", ["==", "class", "secondary"], ["!=", "brunnel", "tunnel"]],
+      "paint": {
+        "line-color": "#bbb0a0",
+        "line-width": [
+          "interpolate", ["exponential", 1.2], ["zoom"],
+          9, 0.7,
+          12, 2.5,
+          14, 5
+        ]
+      }
+    },
+    {
+      "id": "road-secondary-fill",
+      "type": "line",
+      "source": "openbergmap",
+      "source-layer": "transportation",
+      "minzoom": 9,
+      "filter": ["all", ["==", "class", "secondary"], ["!=", "brunnel", "tunnel"]],
+      "paint": {
+        "line-color": "#fefcf6",
+        "line-width": [
+          "interpolate", ["exponential", 1.2], ["zoom"],
+          9, 0.4,
+          12, 1.5,
+          14, 3
+        ]
+      }
+    },
+    {
+      "id": "road-tertiary-casing",
+      "type": "line",
+      "source": "openbergmap",
+      "source-layer": "transportation",
+      "minzoom": 11,
+      "filter": ["all", ["==", "class", "tertiary"], ["!=", "brunnel", "tunnel"]],
+      "paint": {
+        "line-color": "#c5bbae",
+        "line-width": [
+          "interpolate", ["exponential", 1.2], ["zoom"],
+          11, 0.6,
+          13, 2,
+          14, 4
+        ]
+      }
+    },
+    {
+      "id": "road-tertiary-fill",
+      "type": "line",
+      "source": "openbergmap",
+      "source-layer": "transportation",
+      "minzoom": 11,
+      "filter": ["all", ["==", "class", "tertiary"], ["!=", "brunnel", "tunnel"]],
+      "paint": {
+        "line-color": "#fefdf8",
+        "line-width": [
+          "interpolate", ["exponential", 1.2], ["zoom"],
+          11, 0.3,
+          13, 1.2,
+          14, 2.5
+        ]
+      }
+    },
+    {
+      "id": "road-minor-casing",
+      "type": "line",
+      "source": "openbergmap",
+      "source-layer": "transportation",
+      "minzoom": 11,
+      "filter": ["all", ["!in", "class", "motorway", "trunk", "primary", "secondary", "tertiary", "path", "track"], ["!=", "brunnel", "tunnel"]],
+      "paint": {
+        "line-color": "#d0c8bc",
+        "line-width": [
+          "interpolate", ["exponential", 1.2], ["zoom"],
+          11, 0.6,
+          12, 1.0,
+          13, 1.6,
+          14, 3.2
+        ]
+      }
+    },
+    {
+      "id": "road-minor-fill",
+      "type": "line",
+      "source": "openbergmap",
+      "source-layer": "transportation",
+      "minzoom": 11,
+      "filter": ["all", ["!in", "class", "motorway", "trunk", "primary", "secondary", "tertiary", "path", "track"], ["!=", "brunnel", "tunnel"]],
+      "paint": {
+        "line-color": "#fefefc",
+        "line-width": [
+          "interpolate", ["exponential", 1.2], ["zoom"],
+          11, 0.3,
+          12, 0.6,
+          13, 1.0,
+          14, 2.2
+        ]
+      }
+    },
+    {
+      "id": "road-path",
+      "type": "line",
+      "source": "openbergmap",
+      "source-layer": "transportation",
+      "filter": ["all", ["in", "class", "path", "track"], ["!=", "brunnel", "tunnel"]],
+      "paint": {
+        "line-color": "#c8b898",
+        "line-width": [
+          "interpolate", ["exponential", 1.2], ["zoom"],
+          13, 0.3,
+          14, 0.7
+        ],
+        "line-dasharray": [3, 2]
+      }
+    },
+    {
+      "id": "bridge-motorway-casing",
+      "type": "line",
+      "source": "openbergmap",
+      "source-layer": "transportation",
+      "filter": ["all", ["==", "class", "motorway"], ["==", "brunnel", "bridge"]],
+      "paint": {
+        "line-color": "#b09870",
+        "line-width": [
+          "interpolate", ["exponential", 1.2], ["zoom"],
+          6, 1.2,
+          12, 5,
+          14, 9
+        ]
+      }
+    },
+    {
+      "id": "bridge-motorway-fill",
+      "type": "line",
+      "source": "openbergmap",
+      "source-layer": "transportation",
+      "filter": ["all", ["==", "class", "motorway"], ["==", "brunnel", "bridge"]],
+      "paint": {
+        "line-color": "#facc8f",
+        "line-width": [
+          "interpolate", ["exponential", 1.2], ["zoom"],
+          6, 0.8,
+          12, 3.5,
+          14, 6
+        ]
+      }
+    },
+    {
+      "id": "bridge-other-casing",
+      "type": "line",
+      "source": "openbergmap",
+      "source-layer": "transportation",
+      "filter": ["all", ["!=", "class", "motorway"], ["==", "brunnel", "bridge"]],
+      "paint": {
+        "line-color": "#b8a890",
+        "line-width": [
+          "interpolate", ["exponential", 1.2], ["zoom"],
+          10, 1,
+          14, 3
+        ]
+      }
+    },
+    {
+      "id": "bridge-other-fill",
+      "type": "line",
+      "source": "openbergmap",
+      "source-layer": "transportation",
+      "filter": ["all", ["!=", "class", "motorway"], ["==", "brunnel", "bridge"]],
+      "paint": {
+        "line-color": "#fefcf6",
+        "line-width": [
+          "interpolate", ["exponential", 1.2], ["zoom"],
+          10, 0.6,
+          14, 2
+        ]
+      }
+    },
+    {
+      "id": "building",
+      "type": "fill",
+      "source": "openbergmap",
+      "source-layer": "building",
+      "paint": {
+        "fill-color": "#e8e2d8",
+        "fill-outline-color": "#d5cec4",
+        "fill-opacity": 0.9
+      }
+    },
+    {
+      "id": "aeroway-runway",
+      "type": "line",
+      "source": "openbergmap",
+      "source-layer": "aeroway",
+      "filter": ["==", "class", "runway"],
+      "paint": {
+        "line-color": "#e0dcd0",
+        "line-width": [
+          "interpolate", ["exponential", 1.2], ["zoom"],
+          10, 1,
+          14, 6
+        ]
+      }
+    },
+    {
+      "id": "aeroway-taxiway",
+      "type": "line",
+      "source": "openbergmap",
+      "source-layer": "aeroway",
+      "filter": ["!=", "class", "runway"],
+      "paint": {
+        "line-color": "#e0dcd0",
+        "line-width": [
+          "interpolate", ["exponential", 1.2], ["zoom"],
+          12, 0.5,
+          14, 1.5
+        ]
+      }
+    },
+    {
+      "id": "place-city",
+      "type": "symbol",
+      "source": "openbergmap",
+      "source-layer": "place",
+      "filter": ["==", "class", "city"],
+      "layout": {
+        "text-field": ["to-string", ["get", "name"]],
+        "text-font": ["Noto Sans Bold"],
+        "text-size": [
+          "interpolate", ["exponential", 1.2], ["zoom"],
+          6, 8,
+          10, 12,
+          14, 16
+        ],
+        "text-transform": "uppercase"
+      },
+      "paint": {
+        "text-color": "#4a3f35",
+        "text-halo-color": "rgba(245, 242, 235, 0.7)",
+        "text-halo-width": 1.5
+      }
+    },
+    {
+      "id": "place-town",
+      "type": "symbol",
+      "source": "openbergmap",
+      "source-layer": "place",
+      "filter": ["==", "class", "town"],
+      "layout": {
+        "text-field": ["to-string", ["get", "name"]],
+        "text-font": ["Noto Sans Regular"],
+        "text-size": [
+          "interpolate", ["exponential", 1.2], ["zoom"],
+          8, 8,
+          12, 11,
+          14, 13
+        ]
+      },
+      "paint": {
+        "text-color": "#5a4f45",
+        "text-halo-color": "rgba(245, 242, 235, 0.7)",
+        "text-halo-width": 1.2
+      }
+    },
+    {
+      "id": "place-village",
+      "type": "symbol",
+      "source": "openbergmap",
+      "source-layer": "place",
+      "filter": ["==", "class", "village"],
+      "layout": {
+        "text-field": ["to-string", ["get", "name"]],
+        "text-font": ["Noto Sans Regular"],
+        "text-size": [
+          "interpolate", ["exponential", 1.2], ["zoom"],
+          10, 8,
+          13, 10,
+          14, 11
+        ]
+      },
+      "paint": {
+        "text-color": "#6a5f55",
+        "text-halo-color": "rgba(245, 242, 235, 0.7)",
+        "text-halo-width": 1
+      }
+    },
+    {
+      "id": "place-hamlet",
+      "type": "symbol",
+      "source": "openbergmap",
+      "source-layer": "place",
+      "filter": ["in", "class", "hamlet", "suburb", "neighbourhood"],
+      "minzoom": 13,
+      "layout": {
+        "text-field": ["to-string", ["get", "name"]],
+        "text-font": ["Noto Sans Regular"],
+        "text-size": 9
+      },
+      "paint": {
+        "text-color": "#7a6f65",
+        "text-halo-color": "rgba(245, 242, 235, 0.6)",
+        "text-halo-width": 0.8
+      }
+    },
+    {
+      "id": "poi-label",
+      "type": "symbol",
+      "source": "openbergmap",
+      "source-layer": "poi",
+      "minzoom": 12,
+      "filter": ["all", ["has", "name"], ["!in", "class", "bus_stop", "parking"]],
+      "layout": {
+        "text-field": ["to-string", ["get", "name"]],
+        "text-font": ["Noto Sans Regular"],
+        "text-size": 9,
+        "text-max-width": 8
+      },
+      "paint": {
+        "text-color": "#6a6055",
+        "text-halo-color": "rgba(245, 242, 235, 0.6)",
+        "text-halo-width": 0.8
+      }
+    },
+    {
+      "id": "road-label-motorway",
+      "type": "symbol",
+      "source": "openbergmap",
+      "source-layer": "transportation_name",
+      "filter": ["==", "class", "motorway"],
+      "layout": {
+        "text-field": ["to-string", ["get", "name"]],
+        "text-font": ["Noto Sans Regular"],
+        "text-size": 10,
+        "symbol-placement": "line",
+        "text-rotation-alignment": "map"
+      },
+      "paint": {
+        "text-color": "#8a6d45",
+        "text-halo-color": "rgba(255, 255, 255, 0.8)",
+        "text-halo-width": 1.5
+      }
+    },
+    {
+      "id": "road-label-other",
+      "type": "symbol",
+      "source": "openbergmap",
+      "source-layer": "transportation_name",
+      "filter": ["!=", "class", "motorway"],
+      "layout": {
+        "text-field": ["to-string", ["get", "name"]],
+        "text-font": ["Noto Sans Regular"],
+        "text-size": 9,
+        "symbol-placement": "line",
+        "text-rotation-alignment": "map"
+      },
+      "paint": {
+        "text-color": "#7a6f65",
+        "text-halo-color": "rgba(255, 255, 255, 0.8)",
+        "text-halo-width": 1.2
+      }
+    }
+  ],
+  "id": "openbergmap-swisstopo"
+}
