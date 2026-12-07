@@ -109,7 +109,8 @@
 
     if ($("showLabels").checked) drawLabels(ctx, v);
     ctx.strokeStyle = "#b9b1a4"; ctx.lineWidth = 1; ctx.strokeRect(bx0, by0, bx1 - bx0, by1 - by0);
-    $("stats").textContent = `${nAreas} areas · ${Math.round(performance.now() - t0)} ms`;
+    const tuned = window.MapStyles.overridden.length ? ` · tuned: ${window.MapStyles.overridden.join(", ")}` : "";
+    $("stats").textContent = `${nAreas} areas · ${Math.round(performance.now() - t0)} ms${tuned}`;
   }
 
   // ---------- labels ----------

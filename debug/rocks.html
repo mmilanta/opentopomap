@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Rock tuner</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root { --paper: #f8f6f0; --ink: #2d2a26; --muted: #8a847b; --line: #e2ddd3; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 13px/1.4 -apple-system, "Helvetica Neue", Arial, sans-serif; color: var(--ink); background: #efece5; height: 100vh; display: flex; flex-direction: column; }
+  header { padding: 10px 16px; background: #fff; border-bottom: 1px solid var(--line); display: flex; align-items: baseline; gap: 12px; }
+  header h1 { font-size: 15px; margin: 0; font-weight: 600; }
+  header span { color: var(--muted); }
+  header a { color: #3d5f88; }
+  main { flex: 1; display: flex; min-height: 0; }
+  #panel { width: 340px; flex: none; padding: 12px 16px 20px; border-right: 1px solid var(--line); background: #fff; overflow-y: auto; }
+  #panel h3 { margin: 14px 0 6px; font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+  .ctl { display: grid; grid-template-columns: 118px 1fr 44px; gap: 8px; align-items: center; margin: 4px 0; }
+  .ctl label { color: #4d4842; }
+  .ctl output { font-variant-numeric: tabular-nums; text-align: right; color: var(--muted); font-size: 12px; }
+  .ctl input[type=range] { width: 100%; }
+  .ctl input[type=color] { width: 100%; height: 24px; border: 1px solid #d6d0c5; border-radius: 4px; padding: 0 2px; background: #fff; }
+  .row { display: flex; gap: 6px; margin-top: 14px; flex-wrap: wrap; }
+  button { font: inherit; padding: 5px 10px; border: 1px solid #d6d0c5; background: #fff; border-radius: 5px; cursor: pointer; }
+  button:hover { background: #f6f3ee; }
+  textarea { width: 100%; height: 150px; font: 11px/1.4 ui-monospace, Menlo, monospace; border: 1px solid #d6d0c5; border-radius: 5px; padding: 6px; margin-top: 8px; resize: vertical; }
+  .note { color: var(--muted); font-size: 12px; margin-top: 8px; }
+  #view { flex: 1; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 16px; }
+  .strip { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
+  .card { background: #fff; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+  .card .view { position: relative; aspect-ratio: 1; }
+  .card canvas, #field { display: block; width: 100%; }
+  .card canvas { position: absolute; inset: 0; height: 100%; }
+  .card .meta { padding: 5px 9px; border-top: 1px solid var(--line); color: var(--muted); font-size: 12px; }
+  .fieldWrap { background: #fff; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+  .fieldWrap .meta { padding: 6px 10px; border-bottom: 1px solid var(--line); display: flex; gap: 16px; align-items: center; color: var(--muted); }
+  #field { height: 340px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Rock tuner</h1>
+  <span><code>natural=stone</code> · changes apply live to the <a href="../map/index.html#3/30/-530">map</a> and the <a href="index.html">surface debugger</a> in this browser</span>
+</header>
+<main>
+  <section id="panel">
+    <div id="controls"></div>
+    <div class="row">
+      <button id="reset">Reset to file defaults</button>
+      <button id="copy">Copy code</button>
+    </div>
+    <div class="note" id="status"></div>
+    <textarea id="code" readonly spellcheck="false"></textarea>
+    <div class="note">Paste this over the <code>"natural=stone"</code> entry in <code>lib/styles.js</code> to make it permanent, then press Reset here.</div>
+  </section>
+  <section id="view">
+    <div class="fieldWrap">
+      <div class="meta">
+        <span>Boulder field at map scale</span>
+        <label>Stone size <input id="fieldScale" type="range" min="0.3" max="3" step="0.05" value="1"></label>
+        <button id="reseed">Shuffle</button>
+      </div>
+      <canvas id="field"></canvas>
+    </div>
+    <div class="strip" id="strip"></div>
+  </section>
+</main>
+<script src="surfaces.js"></script>
+<script src="../lib/styles.js"></script>
+<script>
+(function () {
+  const { STYLES, BUILTIN, OVERRIDE_KEY, paint } = window.MapStyles;
+  const TAG = "natural=stone";
+  const $ = (id) => document.getElementById(id);
+  let style = JSON.parse(JSON.stringify(STYLES[TAG]));
+
+  // ---------- controls: each reads/writes one value of one layer ----------
+  const layer = (type) => style.find((l) => l.type === type);
+  const prop = (type, key, i) => ({
+    get: () => { const l = layer(type); return l && (i === undefined ? l[key] : l[key][i]); },
+    set: (v) => { const l = layer(type); if (!l) return; if (i === undefined) l[key] = v; else l[key][i] = v; },
+  });
+  const shadowAlpha = {
+    get: () => { const m = (layer("shadow")?.color || "").match(/rgba\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*,\s*([\d.]+)\s*\)/); return m ? +m[4] : 0; },
+    set: (v) => { const l = layer("shadow"); if (l) l.color = l.color.replace(/,\s*([\d.]+)\s*\)$/, `,${v})`); },
+  };
+  const GROUPS = [
+    ["Shape", [
+      ["Relief", prop("relief", "relief"), 0.05, 1.5, 0.01],
+      ["Sun height", prop("relief", "lightZ"), 0.2, 3, 0.05],
+      ["Shade low", prop("relief", "range", 0), 0, 0.95, 0.01],
+      ["Shade high", prop("relief", "range", 1), 0.1, 1.3, 0.01],
+    ]],
+    ["Noise in the elevation", [
+      ["Lumps", prop("relief", "lump"), 0, 1.5, 0.01],
+      ["Lump size", prop("relief", "lumpSize"), 0.08, 1.5, 0.01],
+      ["Roughness", prop("relief", "rough"), 0, 3, 0.05],
+      ["Rough size", prop("relief", "noiseSize"), 0.5, 12, 0.1],
+    ]],
+    ["Colours", [
+      ["Lit side", prop("relief", "light"), "color"],
+      ["Shaded side", prop("relief", "dark"), "color"],
+      ["Base", prop("fill", "color"), "color"],
+      ["Outline", prop("ink", "color"), "color"],
+    ]],
+    ["Outline", [
+      ["Width", prop("ink", "width"), 0, 3, 0.05],
+      ["Width wobble", prop("ink", "vary"), 0, 2, 0.05],
+      ["Shaded side extra", prop("ink", "shade"), 0, 3, 0.05],
+    ]],
+    ["Cast shadow", [
+      ["Opacity", shadowAlpha, 0, 0.6, 0.01],
+      ["Offset x", prop("shadow", "dx"), 0, 5, 0.1],
+      ["Offset y", prop("shadow", "dy"), 0, 5, 0.1],
+    ]],
+  ];
+  const inputs = [];
+  function buildControls() {
+    const root = $("controls");
+    root.innerHTML = "";
+    inputs.length = 0;
+    for (const [title, ctls] of GROUPS) {
+      const h = document.createElement("h3"); h.textContent = title; root.appendChild(h);
+      for (const [label, acc, min, max, step] of ctls) {
+        if (acc.get() === undefined) continue;
+        const row = document.createElement("div"); row.className = "ctl";
+        const isColor = min === "color";
+        row.innerHTML = `<label>${label}</label>` + (isColor
+          ? `<input type="color">` : `<input type="range" min="${min}" max="${max}" step="${step}">`) + `<output></output>`;
+        const inp = row.querySelector("input"), out = row.querySelector("output");
+        const show = () => (out.textContent = isColor ? "" : (+inp.value).toFixed(2));
+        inp.value = acc.get(); show();
+        inp.addEventListener("input", () => { acc.set(isColor ? inp.value : +inp.value); show(); changed(); });
+        inputs.push(() => { inp.value = acc.get(); show(); });
+        root.appendChild(row);
+      }
+    }
+  }
+
+  // ---------- persistence and code export ----------
+  function code() {
+    const lines = style.map((l) => "      " + JSON.stringify(l).replace(/"(\w+)":/g, "$1: ") + ",");
+    return `    "${TAG}": [\n${lines.join("\n")}\n    ],`;
+  }
+  function save() {
+    let o = {};
+    try { o = JSON.parse(localStorage.getItem(OVERRIDE_KEY) || "{}"); } catch (e) {}
+    const isDefault = JSON.stringify(style) === JSON.stringify(BUILTIN[TAG]);
+    if (isDefault) delete o[TAG]; else o[TAG] = style;
+    try {
+      if (Object.keys(o).length) localStorage.setItem(OVERRIDE_KEY, JSON.stringify(o)); else localStorage.removeItem(OVERRIDE_KEY);
+      $("status").textContent = isDefault ? "Using the styles in lib/styles.js." : "Tuned values saved in this browser; the map uses them.";
+    } catch (e) {
+      $("status").textContent = "Could not save (browser storage unavailable): only this page shows the changes.";
+    }
+  }
+  $("reset").onclick = () => { style = JSON.parse(JSON.stringify(BUILTIN[TAG])); buildControls(); changed(); };
+  $("copy").onclick = async () => {
+    $("code").select();
+    try { await navigator.clipboard.writeText($("code").value); } catch (e) { document.execCommand("copy"); }
+    $("status").textContent = "Code copied.";
+  };
+
+  // ---------- previews ----------
+  const stone = (window.SURFACES || []).find((s) => s.tag === TAG);
+  const shapes = (stone ? stone.samples.map((s) => s.points) : []);
+  shapes.push(Array.from({ length: 30 }, (_, i) => { // a smooth blob too
+    const t = (i / 30) * Math.PI * 2, r = 1 + 0.18 * Math.sin(2 * t + 1) + 0.08 * Math.sin(3 * t + 2);
+    return [300 + Math.cos(t) * 200 * r, 300 + Math.sin(t) * 160 * r];
+  }));
+
+  const strip = $("strip"), cards = [];
+  shapes.forEach((pts, i) => {
+    const el = document.createElement("div"); el.className = "card";
+    el.innerHTML = `<div class="view"><canvas></canvas></div><div class="meta">${i < shapes.length - 1 ? `real stone #${i + 1} · ${pts.length} vertices` : "smooth blob"}</div>`;
+    strip.appendChild(el);
+    cards.push({ canvas: el.querySelector("canvas"), pts });
+  });
+
+  function setup(canvas) {
+    const dpr = devicePixelRatio || 1, W = canvas.clientWidth, H = canvas.clientHeight;
+    canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
+    const ctx = canvas.getContext("2d");
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    return { ctx, W, H };
+  }
+  function fitted(pts, cx, cy, size, rot = 0) {
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const [x, y] of pts) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); }
+    const s = size / Math.max(x1 - x0, y1 - y0), mx = (x0 + x1) / 2, my = (y0 + y1) / 2, c = Math.cos(rot), sn = Math.sin(rot);
+    return pts.map(([x, y]) => { const dx = (x - mx) * s, dy = (y - my) * s; return [cx + dx * c - dy * sn, cy + dx * sn + dy * c]; });
+  }
+  const env = (scale) => ({ symbolScale: 1, origin: [0, 0], scale });
+
+  function renderCards() {
+    for (const c of cards) {
+      const { ctx, W } = setup(c.canvas);
+      ctx.fillStyle = "#f8f6f0"; ctx.fillRect(0, 0, W, W);
+      paint(ctx, fitted(c.pts, W / 2, W / 2, W * 0.78), TAG, env(1));
+    }
+  }
+
+  let fieldSeed = 7;
+  function renderField() {
+    const canvas = $("field"), { ctx, W, H } = setup(canvas);
+    ctx.fillStyle = "#eceed6"; ctx.fillRect(0, 0, W, H);
+    let a = fieldSeed;
+    const r = () => ((a = (a * 1664525 + 1013904223) >>> 0) / 4294967296);
+    const k = +$("fieldScale").value, cell = 70 * Math.sqrt(k);
+    for (let y = cell / 2; y < H + cell; y += cell * 0.8) {
+      for (let x = cell / 2; x < W + cell; x += cell) {
+        if (r() < 0.25) continue;
+        const pts = shapes[Math.floor(r() * (shapes.length - 1 || 1))];
+        const size = (8 + r() * r() * 50) * k;
+        paint(ctx, fitted(pts, x + (r() - 0.5) * cell * 0.6, y + (r() - 0.5) * cell * 0.5, size, r() * 6.28), TAG, env(1));
+      }
+    }
+  }
+
+  let pending = false;
+  function changed() {
+    STYLES[TAG] = style;
+    $("code").value = code();
+    save();
+    for (const f of inputs) f();
+    if (pending) return;
+    pending = true;
+    requestAnimationFrame(() => { pending = false; renderField(); renderCards(); });
+  }
+  $("fieldScale").addEventListener("input", changed);
+  $("reseed").onclick = () => { fieldSeed = (fieldSeed * 7919 + 13) >>> 0; changed(); };
+  window.addEventListener("resize", changed);
+
+  buildControls();
+  changed();
+})();
+</script>
+</body>
+</html>

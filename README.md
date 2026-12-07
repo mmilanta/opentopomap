@@ -21,3 +21,9 @@ It uses the same styles (`lib/styles.js`) as the debugger.
 Open `debug/index.html` in a browser (no server needed). Draw a polygon on the left; on the right
 every surface / edge tag found in the extract is painted with its style. Tags with no style yet
 show up in pink. Styles live in `lib/styles.js`.
+
+## Rock tuner
+
+`debug/rocks.html`: sliders and colours for the `natural=stone` boulder style, with live previews.
+Tuned values are saved in the browser (localStorage) and used by the map and the debugger; copy the
+generated code into `lib/styles.js` to make them permanent.
