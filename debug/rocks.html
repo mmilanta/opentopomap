@@ -73,6 +73,11 @@
   const TAG = "natural=stone";
   const $ = (id) => document.getElementById(id);
   let style = JSON.parse(JSON.stringify(STYLES[TAG]));
+  // a style saved before new parameters existed: take the missing ones from the file defaults
+  for (const def of BUILTIN[TAG]) {
+    const l = style.find((x) => x.type === def.type);
+    if (l) for (const key in def) if (!(key in l)) l[key] = def[key];
+  }
 
   // ---------- controls: each reads/writes one value of one layer ----------
   const layer = (type) => style.find((l) => l.type === type);
@@ -91,11 +96,14 @@
       ["Shade low", prop("relief", "range", 0), 0, 0.95, 0.01],
       ["Shade high", prop("relief", "range", 1), 0.1, 1.3, 0.01],
     ]],
+    ["Mesh points", [
+      ["Point spacing", prop("relief", "spacing"), 0.03, 0.5, 0.005],
+      ["Min spacing px", prop("relief", "minSpacing"), 0.8, 10, 0.1],
+    ]],
     ["Noise in the elevation", [
+      ["Per-point noise", prop("relief", "jitter"), 0, 0.6, 0.005],
       ["Lumps", prop("relief", "lump"), 0, 1.5, 0.01],
       ["Lump size", prop("relief", "lumpSize"), 0.08, 1.5, 0.01],
-      ["Roughness", prop("relief", "rough"), 0, 3, 0.05],
-      ["Rough size", prop("relief", "noiseSize"), 0.5, 12, 0.1],
     ]],
     ["Colours", [
       ["Lit side", prop("relief", "light"), "color"],
