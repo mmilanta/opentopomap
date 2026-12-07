@@ -15,7 +15,7 @@
   main { flex: 1; display: flex; min-height: 0; }
   #panel { width: 340px; flex: none; padding: 12px 16px 20px; border-right: 1px solid var(--line); background: #fff; overflow-y: auto; }
   #panel h3 { margin: 14px 0 6px; font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
-  .ctl { display: grid; grid-template-columns: 118px 1fr 44px; gap: 8px; align-items: center; margin: 4px 0; }
+  .ctl { display: grid; grid-template-columns: 132px 1fr 40px; gap: 8px; align-items: center; margin: 4px 0; }
   .ctl label { color: #4d4842; }
   .ctl output { font-variant-numeric: tabular-nums; text-align: right; color: var(--muted); font-size: 12px; }
   .ctl input[type=range] { width: 100%; }
@@ -101,7 +101,7 @@
       ["Min spacing px", prop("relief", "minSpacing"), 0.8, 10, 0.1],
     ]],
     ["Noise in the elevation", [
-      ["Per-point noise", prop("relief", "jitter"), 0, 0.6, 0.005],
+      ["Per-point σ", prop("relief", "jitter"), 0, 1, 0.005, "variance"],
       ["Lumps", prop("relief", "lump"), 0, 1.5, 0.01],
       ["Lump size", prop("relief", "lumpSize"), 0.08, 1.5, 0.01],
     ]],
@@ -129,14 +129,18 @@
     inputs.length = 0;
     for (const [title, ctls] of GROUPS) {
       const h = document.createElement("h3"); h.textContent = title; root.appendChild(h);
-      for (const [label, acc, min, max, step] of ctls) {
+      for (const [label, acc, min, max, step, extra] of ctls) {
         if (acc.get() === undefined) continue;
         const row = document.createElement("div"); row.className = "ctl";
         const isColor = min === "color";
         row.innerHTML = `<label>${label}</label>` + (isColor
           ? `<input type="color">` : `<input type="range" min="${min}" max="${max}" step="${step}">`) + `<output></output>`;
         const inp = row.querySelector("input"), out = row.querySelector("output");
-        const show = () => (out.textContent = isColor ? "" : (+inp.value).toFixed(2));
+        const show = () => {
+          out.textContent = isColor ? "" : (+inp.value).toFixed(2);
+          if (extra === "variance") out.title = `variance σ² = ${(inp.value ** 2).toFixed(4)}`;
+          if (extra === "variance") row.querySelector("label").textContent = `${label} (σ²=${(inp.value ** 2).toFixed(3)})`;
+        };
         inp.value = acc.get(); show();
         inp.addEventListener("input", () => { acc.set(isColor ? inp.value : +inp.value); show(); changed(); });
         inputs.push(() => { inp.value = acc.get(); show(); });
