@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Surface texture debugger</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root { --paper: #f8f6f0; --ink: #2d2a26; --muted: #8a847b; --line: #e2ddd3; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 13px/1.4 -apple-system, "Helvetica Neue", Arial, sans-serif; color: var(--ink); background: #efece5; height: 100vh; display: flex; flex-direction: column; }
+  header { padding: 10px 16px; background: #fff; border-bottom: 1px solid var(--line); display: flex; align-items: baseline; gap: 12px; }
+  header h1 { font-size: 15px; margin: 0; font-weight: 600; }
+  header span { color: var(--muted); }
+  main { flex: 1; display: flex; min-height: 0; }
+  #left { width: 460px; flex: none; padding: 16px; border-right: 1px solid var(--line); background: #fff; overflow-y: auto; }
+  #right { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+  #drawWrap { position: relative; aspect-ratio: 1; }
+  #draw { position: absolute; inset: 0; width: 100%; height: 100%; display: block; background: var(--paper); border: 1px solid var(--line); border-radius: 6px; cursor: crosshair; touch-action: none; }
+  .row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin-top: 10px; }
+  button, select, input[type=text] { font: inherit; padding: 5px 10px; border: 1px solid #d6d0c5; background: #fff; border-radius: 5px; color: var(--ink); }
+  button { cursor: pointer; } button:hover { background: #f6f3ee; }
+  .hint { color: var(--muted); margin-top: 10px; font-size: 12px; }
+  .hint kbd { font: 11px ui-monospace, monospace; border: 1px solid #d6d0c5; border-radius: 3px; padding: 0 4px; background: #faf9f6; }
+  #toolbar { padding: 10px 16px; display: flex; gap: 18px; align-items: center; flex-wrap: wrap; background: #fff; border-bottom: 1px solid var(--line); }
+  #toolbar label { display: flex; gap: 6px; align-items: center; color: var(--muted); }
+  #toolbar output { color: var(--ink); width: 34px; font-variant-numeric: tabular-nums; }
+  #grid { flex: 1; overflow-y: auto; padding: 16px; display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--card), 1fr)); gap: 14px; align-content: start; grid-auto-rows: max-content; }
+  .card { background: #fff; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; cursor: zoom-in; min-height: max-content; }
+  .card.big { grid-column: span 2; grid-row: span 2; cursor: zoom-out; }
+  .card .view { position: relative; aspect-ratio: 1; }
+  .card canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  .card .meta { padding: 6px 9px; display: flex; justify-content: space-between; gap: 8px; border-top: 1px solid var(--line); }
+  .card .tag { font: 12px ui-monospace, Menlo, monospace; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .card .count { color: var(--muted); white-space: nowrap; }
+  .card.missing .tag { color: #c2398a; }
+  h2 { grid-column: 1 / -1; margin: 6px 0 -4px; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); font-weight: 600; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Surface texture debugger</h1>
+  <span>Southern Rosengarten / Catinaccio · OSM tags found in <code>data/rosengarten_south.osm.json</code></span>
+</header>
+<main>
+  <section id="left">
+    <div id="drawWrap"><canvas id="draw"></canvas></div>
+    <div class="row">
+      <button id="clear">Clear</button>
+      <button id="blob">Random blob</button>
+      <button id="rect">Rectangle</button>
+    </div>
+    <div class="row">
+      <span>Real OSM shape:</span>
+      <select id="sampleTag" style="flex:1;min-width:0"></select>
+      <button id="sampleNext">Load ↻</button>
+    </div>
+    <div class="hint" id="sampleInfo"></div>
+    <div class="hint">
+      <b>Click</b> to add vertices, click the first vertex (or <kbd>Enter</kbd> / double-click) to close.<br>
+      <b>Drag</b> on empty paper to draw freehand.<br>
+      <b>Drag a vertex</b> of a closed shape to move it, <kbd>Alt</kbd>-click a vertex to delete it, click an edge to insert one.<br>
+      <kbd>Esc</kbd> cancels the shape being drawn.<br>
+      Edges (cliff, earth bank) hang their teeth off the right-hand side of the drawing direction, as OSM does.
+    </div>
+  </section>
+  <section id="right">
+    <div id="toolbar">
+      <label>Zoom <input id="zoom" type="range" min="0.25" max="4" step="0.05" value="1"><output id="zoomOut"></output></label>
+      <label>Symbol scale <input id="symbolScale" type="range" min="0.5" max="2.5" step="0.05" value="1"><output id="symbolOut"></output></label>
+      <label>Card size <input id="cardSize" type="range" min="180" max="520" step="10" value="260"><output id="cardOut"></output></label>
+      <label>Filter <input id="filter" type="text" placeholder="e.g. natural" size="14"></label>
+    </div>
+    <div id="grid"></div>
+  </section>
+</main>
+<script src="surfaces.js"></script>
+<script src="styles.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
