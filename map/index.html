@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Rosengarten map</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #e6e2d9; font: 12px -apple-system, "Helvetica Neue", Arial, sans-serif; color: #2d2a26; }
+  #map { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: grab; touch-action: none; }
+  #map.dragging { cursor: grabbing; }
+  .panel { position: absolute; background: rgba(255,255,255,0.92); border: 1px solid #ddd6ca; border-radius: 6px; box-shadow: 0 1px 4px rgba(0,0,0,0.08); }
+  #zoom { top: 12px; left: 12px; display: flex; flex-direction: column; overflow: hidden; }
+  #zoom button { width: 32px; height: 32px; border: 0; background: none; font-size: 18px; cursor: pointer; color: #2d2a26; }
+  #zoom button + button { border-top: 1px solid #e5dfd4; }
+  #zoom button:hover { background: #f4f1ec; }
+  #info { top: 12px; right: 12px; padding: 8px 10px; display: flex; flex-direction: column; gap: 6px; }
+  #info label { display: flex; gap: 6px; align-items: center; color: #7d776e; }
+  #scale { bottom: 12px; left: 12px; padding: 5px 8px 6px; }
+  #scale .bar { height: 5px; border: 1.5px solid #2d2a26; border-top: 0; margin-top: 2px; }
+  #attrib { bottom: 0; right: 0; border-radius: 6px 0 0 0; padding: 3px 7px; font-size: 11px; color: #5d574f; }
+  #attrib a { color: inherit; }
+  #stats { color: #a29b90; font-variant-numeric: tabular-nums; }
+</style>
+</head>
+<body>
+<canvas id="map"></canvas>
+<div id="zoom" class="panel"><button id="zin" title="Zoom in">+</button><button id="zout" title="Zoom out">−</button><button id="zfit" title="Whole area">⤢</button></div>
+<div id="info" class="panel">
+  <label>Symbol scale <input id="symbolScale" type="range" min="0.5" max="2" step="0.05" value="1"></label>
+  <label><input id="showLabels" type="checkbox" checked> Labels</label>
+  <span id="stats"></span>
+</div>
+<div id="scale" class="panel"><span id="scaleText"></span><div class="bar" id="scaleBar"></div></div>
+<div id="attrib" class="panel">© <a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap</a> contributors</div>
+<script src="data.js"></script>
+<script src="../lib/styles.js"></script>
+<script src="map.js"></script>
+</body>
+</html>
