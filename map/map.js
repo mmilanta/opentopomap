@@ -86,6 +86,7 @@
       symbolScale: +$("symbolScale").value,
       widthScale: Math.max(0.55, Math.min(2.4, Math.pow(2, z * 0.5))),
       origin: toScreen(v, 0, 0),
+      scale: v.scale,
       view: [-10, -10, W + 10, H + 10],
     };
     let nAreas = 0;

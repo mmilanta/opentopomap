@@ -203,6 +203,7 @@
     paint(ctx, poly, surface.tag, {
       symbolScale: +$("symbolScale").value,
       origin: [tx(0), tx(0)],
+      scale: s,
       closed: edge ? state.closed : true,
     });
   }
