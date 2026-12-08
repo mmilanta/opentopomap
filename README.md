@@ -16,11 +16,30 @@ python3 scripts/build_map_data.py     # areas/lines/labels for the map -> map/da
 Open `map/index.html`: drag to pan, scroll / pinch / double-click to zoom. The view is kept in the URL hash.
 It uses the same styles (`lib/styles.js`) as the debugger.
 
+Contours are labelled every 100 m. The intermediate 20 m lines appear in bare rock at all
+zoom levels, and across the rest of the map when zoomed in. Use the **Contours** checkbox to
+hide the layer. The map loads its contour data locally.
+
+Within bare rock, the contours are painted as wavy gray lines with small breaks and variable
+width. The 100 m index contours are thicker.
+
+To regenerate `map/contours.js`, run `python3 scripts/build_contours.py` with GDAL and curl
+installed. The script downloads the terrain for the study area. Pass a local TINITALY GeoTIFF
+as an argument to generate the contours offline.
+
+Elevation contours are derived from Tarquini S., Isola I., Favalli M., Battistini A., Dotta G. (2023),
+*TINITALY, a digital elevation model of Italy with a 10 meters cell size (Version 1.1)*,
+Istituto Nazionale di Geofisica e Vulcanologia (INGV).
+[Dataset](https://doi.org/10.13127/tinitaly/1.1) · [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
+
 ## Surface texture debugger
 
 Open `debug/index.html` in a browser (no server needed). Draw a polygon on the left; on the right
 every surface / edge tag found in the extract is painted with its style. Tags with no style yet
 show up in pink. Styles live in `lib/styles.js`.
+
+Select `natural=bare_rock` in the sample menu and click **Load** to preview the contour texture
+on a real outline.
 
 ## Rock tuner
 

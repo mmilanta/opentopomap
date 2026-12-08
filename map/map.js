@@ -4,9 +4,12 @@
 // render (all symbols placed afresh) follows once the view has been still for a moment.
 (function () {
   const { PAPER, LINE_ORDER, paint, paintLines } = window.MapStyles;
+  const { lines: contours, polygonPath, paint: paintRockContours } = window.RockContours;
   const D = window.MAP_DATA;
   const canvas = document.getElementById("map");
   const $ = (id) => document.getElementById(id);
+  const contourLayer = document.createElement("canvas");
+  const rockMask = document.createElement("canvas");
 
   // ---------- data: decimetres -> metres, with bounding boxes ----------
   function decode(flat) {
@@ -73,6 +76,45 @@
     return x1 >= -pad && y1 >= -pad && x0 <= W + pad && y0 <= H + pad;
   }
 
+  function clearContourCanvas(layer) {
+    if (layer.width !== canvas.width || layer.height !== canvas.height) {
+      layer.width = canvas.width; layer.height = canvas.height;
+    }
+    const ctx = layer.getContext("2d");
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.globalCompositeOperation = "source-over";
+    ctx.clearRect(0, 0, W, H);
+    return ctx;
+  }
+
+  function drawContours(ctx, v, env, rocks) {
+    const index = [], minor = [];
+    for (const line of contours) {
+      if (!visible(line.bb, v, 2)) continue;
+      if (line.index) index.push(line);
+      else if (v.scale >= 0.18) minor.push(screenRing(line.p, v, 0.4));
+    }
+    const layer = rocks.length ? clearContourCanvas(contourLayer) : ctx;
+    if (minor.length) paintLines(layer, minor, "contour=minor", {}, "fill");
+    if (index.length) paintLines(layer, index.map((line) => screenRing(line.p, v, 0.4)), "contour=index", {}, "fill");
+    if (rocks.length) {
+      const mask = clearContourCanvas(rockMask);
+      for (const rock of rocks) mask.fill(rock, "evenodd");
+      const w = contourLayer.width / dpr, h = contourLayer.height / dpr;
+
+      layer.globalCompositeOperation = "destination-out";
+      layer.drawImage(rockMask, 0, 0, w, h);
+      ctx.drawImage(contourLayer, 0, 0, w, h);
+
+      clearContourCanvas(contourLayer);
+      paintRockContours(layer, env);
+      layer.globalCompositeOperation = "destination-in";
+      layer.drawImage(rockMask, 0, 0, w, h);
+      ctx.drawImage(contourLayer, 0, 0, w, h);
+    }
+    return index;
+  }
+
   function render(target, v) {
     const t0 = performance.now();
     const ctx = target.getContext("2d");
@@ -89,6 +131,8 @@
       scale: v.scale,
       view: [-10, -10, W + 10, H + 10],
     };
+    const showContours = $("showContours").checked;
+    const rocks = [];
     let nAreas = 0;
     ctx.save();
     ctx.beginPath(); ctx.rect(bx0, by0, bx1 - bx0, by1 - by0); ctx.clip();
@@ -96,9 +140,12 @@
       if (!visible(a.bb, v, 10)) continue;
       const w = (a.bb[2] - a.bb[0]) * v.scale, h = (a.bb[3] - a.bb[1]) * v.scale;
       if (w < 0.6 && h < 0.6) continue;
-      paint(ctx, a.rings.map((r) => screenRing(r, v, 0.4)), a.tag, env);
+      const rings = a.rings.map((r) => screenRing(r, v, 0.4));
+      paint(ctx, rings, a.tag, env);
+      if (showContours && a.tag === "natural=bare_rock") rocks.push(polygonPath(rings));
       nAreas++;
     }
+    const indexContours = showContours ? drawContours(ctx, v, env, rocks) : [];
     // lines: all casings, then all fills, in class order
     const vis = {};
     for (const tag of LINE_ORDER) {
@@ -107,7 +154,7 @@
     for (const pass of ["casing", "fill"]) for (const tag of LINE_ORDER) if (vis[tag].length) paintLines(ctx, vis[tag], tag, env, pass);
     ctx.restore();
 
-    if ($("showLabels").checked) drawLabels(ctx, v);
+    if ($("showLabels").checked) drawLabels(ctx, v, indexContours, [bx0, by0, bx1, by1], rocks);
     ctx.strokeStyle = "#b9b1a4"; ctx.lineWidth = 1; ctx.strokeRect(bx0, by0, bx1 - bx0, by1 - by0);
     const tuned = window.MapStyles.overridden.length ? ` · tuned: ${window.MapStyles.overridden.join(", ")}` : "";
     $("stats").textContent = `${nAreas} areas · ${Math.round(performance.now() - t0)} ms${tuned}`;
@@ -124,7 +171,7 @@
     saddle:  { font: "italic 500 10.5px", color: "#5a5048", prio: 0.5 },
   };
   const FAMILY = '"Helvetica Neue", Arial, sans-serif';
-  function drawLabels(ctx, v) {
+  function drawLabels(ctx, v, indexContours, bounds, rocks) {
     const placed = [];
     const hits = (b) => placed.some((p) => b[0] < p[2] && b[2] > p[0] && b[1] < p[3] && b[3] > p[1]);
     const order = points
@@ -164,6 +211,37 @@
         ctx.strokeStyle = "rgba(255,255,255,0.85)"; ctx.lineWidth = 3; ctx.strokeText(l, x, ly);
         ctx.fillStyle = st.color; ctx.fillText(l, x, ly);
       });
+    }
+
+    const [left, top, right, bottom] = bounds;
+    ctx.font = `600 10px ${FAMILY}`;
+    ctx.textBaseline = "middle";
+    for (const line of indexContours) {
+      const path = screenRing(line.p, v, 14);
+      let best;
+      for (let i = 1; i < path.length - 1; i++) {
+        const [x, y] = path[i];
+        const inset = Math.min(x, W - x, y, H - y, x - left, right - x, y - top, bottom - y);
+        if (inset < 20 || inset <= (best?.inset ?? 0)) continue;
+        const box = [x - 30, y - 22, x + 30, y + 22];
+        if (hits(box)) continue;
+        const dx = path[i + 1][0] - path[i - 1][0], dy = path[i + 1][1] - path[i - 1][1];
+        if (Math.hypot(dx, dy) < 23) continue; // avoid labels on tight bends
+        const angle = dx < 0 ? Math.atan2(-dy, -dx) : Math.atan2(dy, dx);
+        best = { x, y, angle, box, inset };
+      }
+      if (!best) continue;
+      placed.push(best.box);
+      const onRock = rocks.some((rock) => ctx.isPointInPath(rock, best.x * dpr, best.y * dpr, "evenodd"));
+      ctx.save();
+      ctx.translate(best.x, best.y);
+      ctx.rotate(best.angle);
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = PAPER;
+      ctx.fillStyle = onRock ? "#625f59" : "#795236";
+      ctx.strokeText(line.elevation, 0, 0);
+      ctx.fillText(line.elevation, 0, 0);
+      ctx.restore();
     }
   }
 
@@ -251,6 +329,7 @@
     if (e.key === "ArrowDown") { view.cy += step; changed(); }
   });
   $("symbolScale").addEventListener("input", changed);
+  $("showContours").addEventListener("change", changed);
   $("showLabels").addEventListener("change", changed);
   window.addEventListener("resize", () => { resize(); changed(); });
 

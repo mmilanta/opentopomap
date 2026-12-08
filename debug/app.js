@@ -3,10 +3,11 @@
   const BOX = 600; // drawing box in logical units; samples in surfaces.js use the same box
   const surfaces = window.SURFACES || [];
   const { paint, hasStyle, PAPER } = window.MapStyles;
+  const ROCK = "natural=bare_rock";
 
   const $ = (id) => document.getElementById(id);
   const draw = $("draw"), grid = $("grid");
-  const state = { poly: [], closed: false, hover: null };
+  const state = { poly: [], closed: false, hover: null, terrainFrame: null };
   let drag = null, down = null, freehand = false, sampleIdx = {};
 
   // ---------- shapes ----------
@@ -39,9 +40,11 @@
     const t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy || 1)));
     return Math.hypot(x - ax - t * dx, y - ay - t * dy);
   }
-  function setShape(pts, closed = true) {
+  function setShape(pts, closed = true, terrainFrame = null) {
     state.poly = pts.map((p) => [...p]);
     state.closed = closed;
+    state.terrainFrame = terrainFrame;
+    $("sampleInfo").textContent = "";
     schedule();
   }
 
@@ -74,6 +77,8 @@
       const ed = hitEdge(p);
       if (ed >= 0) { state.poly.splice(ed, 0, p); drag = ed; schedule(); return; }
       state.poly = []; state.closed = false;
+      state.terrainFrame = null;
+      $("sampleInfo").textContent = "";
     } else if (state.poly.length >= 3 && hitVertex(p) === 0) {
       state.closed = true; schedule(); return;
     }
@@ -200,12 +205,22 @@
     const poly = P.map(([x, y]) => [tx(x), tx(y)]);
     const edge = surface.kind === "edge";
     if (!edge && P.length < 3) return;
-    paint(ctx, poly, surface.tag, {
+    const frame = surface.tag === ROCK ? state.terrainFrame : null;
+    const scale = frame ? s / frame.metresPerPx : s;
+    const env = {
       symbolScale: +$("symbolScale").value,
-      origin: [tx(0), tx(0)],
-      scale: s,
+      origin: frame ? frame.centre.map((coord) => W / 2 - coord * scale) : [tx(0), tx(0)],
+      scale,
+      view: [-8, -8, W + 8, W + 8],
       closed: edge ? state.closed : true,
-    });
+    };
+    paint(ctx, poly, surface.tag, env);
+    if (frame) {
+      ctx.save();
+      ctx.clip(window.RockContours.polygonPath([poly]), "evenodd");
+      window.RockContours.paint(ctx, env);
+      ctx.restore();
+    }
   }
 
   let pending = false;
@@ -231,6 +246,24 @@
   $("filter").addEventListener("input", buildCards);
   window.addEventListener("resize", schedule);
 
+  // Map polygons retain their location so these previews can draw real contours.
+  const rock = surfaces.find((surface) => surface.tag === ROCK);
+  const mapRocks = window.MAP_DATA?.areas.filter((a) => a.t === ROCK && a.r.length === 1);
+  if (rock && mapRocks?.length && window.RockContours.lines.length) {
+    rock.samples = mapRocks.slice(0, 4).map(({ r: [path] }) => {
+      const pts = [];
+      for (let i = 0; i < path.length; i += 2) pts.push([path[i] / 10, path[i + 1] / 10]);
+      const x = pts.map((p) => p[0]), y = pts.map((p) => p[1]);
+      const left = Math.min(...x), right = Math.max(...x), top = Math.min(...y), bottom = Math.max(...y);
+      const centre = [(left + right) / 2, (top + bottom) / 2];
+      const metresPerPx = Math.max(right - left, bottom - top) / (BOX - 80);
+      const points = pts.map(([px, py]) => [
+        BOX / 2 + (px - centre[0]) / metresPerPx, BOX / 2 + (py - centre[1]) / metresPerPx,
+      ]);
+      return { points, metresPerPx, terrainFrame: { centre, metresPerPx } };
+    });
+  }
+
   const sel = $("sampleTag");
   for (const s of surfaces.filter((s) => s.samples.length)) {
     const o = document.createElement("option");
@@ -242,9 +275,9 @@
     if (!s) return;
     const i = (sampleIdx[s.tag] = ((sampleIdx[s.tag] ?? -1) + 1) % s.samples.length);
     const sm = s.samples[i];
-    setShape(sm.points);
+    setShape(sm.points, true, sm.terrainFrame);
     $("sampleInfo").textContent = `${s.tag} sample ${i + 1}/${s.samples.length} · ${sm.points.length} vertices · ` +
-      `${Math.round(sm.metresPerPx * BOX)} m across the box`;
+      `${Math.round(sm.metresPerPx * BOX)} m across the box${sm.terrainFrame ? " · elevation contours" : ""}`;
   };
 
   setShape(blob(42));

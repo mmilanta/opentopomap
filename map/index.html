@@ -27,12 +27,15 @@
 <div id="zoom" class="panel"><button id="zin" title="Zoom in">+</button><button id="zout" title="Zoom out">−</button><button id="zfit" title="Whole area">⤢</button></div>
 <div id="info" class="panel">
   <label>Symbol scale <input id="symbolScale" type="range" min="0.5" max="2" step="0.05" value="1"></label>
+  <label title="20 m contours in bare rock and when zoomed in"><input id="showContours" type="checkbox" checked> Contours</label>
   <label><input id="showLabels" type="checkbox" checked> Labels</label>
   <span id="stats"></span>
 </div>
 <div id="scale" class="panel"><span id="scaleText"></span><div class="bar" id="scaleBar"></div></div>
-<div id="attrib" class="panel">© <a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap</a> contributors</div>
+<div id="attrib" class="panel">© <a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap</a> contributors · Elevation <a href="https://doi.org/10.13127/tinitaly/1.1" target="_blank">TINITALY 1.1 (INGV)</a></div>
 <script src="data.js"></script>
+<script src="contours.js"></script>
+<script src="../lib/rock-contours.js"></script>
 <script src="../lib/styles.js"></script>
 <script src="map.js"></script>
 </body>
