@@ -21,13 +21,17 @@ zoom levels, and across the rest of the map when zoomed in. Use the **Contours**
 hide the layer. The map loads its contour data locally.
 
 Within bare rock, the contours are painted as wavy gray lines with small breaks and variable
-width. The 100 m index contours are thicker.
+width. The 100 m index contours are thicker. Stylized fractures cross the contour pattern.
+Cliffs use the same ink as the 100 m rock contours, with continuous strokes and short bends
+that point uphill. Bare rock and scree share a base color.
+In scree, some of the dots form short trails that run downhill across the elevation contours.
+The terrain relief is lit from the north.
 
-To regenerate `map/contours.js`, run `python3 scripts/build_contours.py` with GDAL and curl
-installed. The script downloads the terrain for the study area. Pass a local TINITALY GeoTIFF
-as an argument to generate the contours offline.
+To regenerate `map/contours.js` and `map/hillshade.js`, run `python3 scripts/build_contours.py` with
+GDAL 3.11 or newer and curl installed. The script downloads the terrain for the study area.
+Pass a local TINITALY GeoTIFF as an argument to generate both layers offline.
 
-Elevation contours are derived from Tarquini S., Isola I., Favalli M., Battistini A., Dotta G. (2023),
+Elevation contours and relief are derived from Tarquini S., Isola I., Favalli M., Battistini A., Dotta G. (2023),
 *TINITALY, a digital elevation model of Italy with a 10 meters cell size (Version 1.1)*,
 Istituto Nazionale di Geofisica e Vulcanologia (INGV).
 [Dataset](https://doi.org/10.13127/tinitaly/1.1) · [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
@@ -39,7 +43,7 @@ every surface / edge tag found in the extract is painted with its style. Tags wi
 show up in pink. Styles live in `lib/styles.js`.
 
 Select `natural=bare_rock` in the sample menu and click **Load** to preview the contour texture
-on a real outline.
+on a real outline. Load a `natural=scree` sample to preview the downhill dot trails.
 
 ## Rock tuner
 

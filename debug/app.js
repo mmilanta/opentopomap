@@ -4,6 +4,8 @@
   const surfaces = window.SURFACES || [];
   const { paint, hasStyle, PAPER } = window.MapStyles;
   const ROCK = "natural=bare_rock";
+  const SCREE = "natural=scree";
+  const terrainSurfaces = [ROCK, SCREE];
 
   const $ = (id) => document.getElementById(id);
   const draw = $("draw"), grid = $("grid");
@@ -145,7 +147,7 @@
     if (state.closed || P.length >= 3) { ctx.fillStyle = "rgba(70,110,160,0.10)"; ctx.fill(); }
     ctx.strokeStyle = "#3d5f88"; ctx.lineWidth = 1.6; ctx.lineJoin = "round"; ctx.stroke();
 
-    // direction arrows (they say which side a cliff's teeth go)
+    // Direction arrows point toward the drop for cliff and earth-bank previews.
     const n = state.closed ? P.length : P.length - 1;
     ctx.fillStyle = "rgba(61,95,136,0.55)";
     for (let i = 0; i < n; i++) {
@@ -205,20 +207,22 @@
     const poly = P.map(([x, y]) => [tx(x), tx(y)]);
     const edge = surface.kind === "edge";
     if (!edge && P.length < 3) return;
-    const frame = surface.tag === ROCK ? state.terrainFrame : null;
+    const frame = terrainSurfaces.includes(surface.tag) ? state.terrainFrame : null;
     const scale = frame ? s / frame.metresPerPx : s;
     const env = {
       symbolScale: +$("symbolScale").value,
       origin: frame ? frame.centre.map((coord) => W / 2 - coord * scale) : [tx(0), tx(0)],
       scale,
+      fallLine: frame ? window.RockContours.fallLine : undefined,
       view: [-8, -8, W + 8, W + 8],
       closed: edge ? state.closed : true,
     };
     paint(ctx, poly, surface.tag, env);
-    if (frame) {
+    if (surface.tag === ROCK) {
       ctx.save();
       ctx.clip(window.RockContours.polygonPath([poly]), "evenodd");
-      window.RockContours.paint(ctx, env);
+      if (frame) window.RockContours.paint(ctx, env);
+      window.RockContours.paintFractures(ctx, env);
       ctx.restore();
     }
   }
@@ -246,11 +250,12 @@
   $("filter").addEventListener("input", buildCards);
   window.addEventListener("resize", schedule);
 
-  // Map polygons retain their location so these previews can draw real contours.
-  const rock = surfaces.find((surface) => surface.tag === ROCK);
-  const mapRocks = window.MAP_DATA?.areas.filter((a) => a.t === ROCK && a.r.length === 1);
-  if (rock && mapRocks?.length && window.RockContours.lines.length) {
-    rock.samples = mapRocks.slice(0, 4).map(({ r: [path] }) => {
+  // Map polygons retain their location so these previews can use their terrain.
+  for (const tag of terrainSurfaces) {
+    const surface = surfaces.find((item) => item.tag === tag);
+    const areas = window.MAP_DATA?.areas.filter((a) => a.t === tag && a.r.length === 1);
+    if (!surface || !areas?.length || !window.RockContours.lines.length) continue;
+    surface.samples = areas.slice(0, 4).map(({ r: [path] }) => {
       const pts = [];
       for (let i = 0; i < path.length; i += 2) pts.push([path[i] / 10, path[i + 1] / 10]);
       const x = pts.map((p) => p[0]), y = pts.map((p) => p[1]);

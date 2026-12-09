@@ -4,12 +4,13 @@
 // render (all symbols placed afresh) follows once the view has been still for a moment.
 (function () {
   const { PAPER, LINE_ORDER, paint, paintLines } = window.MapStyles;
-  const { lines: contours, polygonPath, paint: paintRockContours } = window.RockContours;
+  const { lines: contours, polygonPath, paint: paintRockContours, paintFractures, fallLine } = window.RockContours;
   const D = window.MAP_DATA;
   const canvas = document.getElementById("map");
   const $ = (id) => document.getElementById(id);
   const contourLayer = document.createElement("canvas");
   const rockMask = document.createElement("canvas");
+  const hillshade = new Image();
 
   // ---------- data: decimetres -> metres, with bounding boxes ----------
   function decode(flat) {
@@ -108,6 +109,7 @@
 
       clearContourCanvas(contourLayer);
       paintRockContours(layer, env);
+      paintFractures(layer, env);
       layer.globalCompositeOperation = "destination-in";
       layer.drawImage(rockMask, 0, 0, w, h);
       ctx.drawImage(contourLayer, 0, 0, w, h);
@@ -129,6 +131,7 @@
       widthScale: Math.max(0.55, Math.min(2.4, Math.pow(2, z * 0.5))),
       origin: toScreen(v, 0, 0),
       scale: v.scale,
+      fallLine,
       view: [-10, -10, W + 10, H + 10],
     };
     const showContours = $("showContours").checked;
@@ -144,6 +147,9 @@
       paint(ctx, rings, a.tag, env);
       if (showContours && a.tag === "natural=bare_rock") rocks.push(polygonPath(rings));
       nAreas++;
+    }
+    if (hillshade.complete && hillshade.naturalWidth) {
+      ctx.drawImage(hillshade, bx0, by0, bx1 - bx0, by1 - by0);
     }
     const indexContours = showContours ? drawContours(ctx, v, env, rocks) : [];
     // lines: all casings, then all fills, in class order
@@ -336,5 +342,9 @@
   resize();
   if (!readHash()) fit();
   updateScale();
+  if (window.MAP_HILLSHADE) {
+    hillshade.addEventListener("load", fullRender, { once: true });
+    hillshade.src = window.MAP_HILLSHADE;
+  }
   fullRender();
 })();
