@@ -50,3 +50,19 @@ on a real outline. Load a `natural=scree` sample to preview the downhill dot tra
 `debug/rocks.html`: sliders and colours for the `natural=stone` boulder style, with live previews.
 Tuned values are saved in the browser (localStorage) and used by the map and the debugger; copy the
 generated code into `lib/styles.js` to make them permanent.
+
+## OSM Slippy Map tiles (worldwide, 4K/Retina + LiDAR)
+
+Generate standard EPSG:3857 `{z}/{x}/{y}.png` (or `.mbtiles`) raster tiles at **4K/Retina
+(`512×512 @2x`)** for any bounding box on Earth using OSM data (Geofabrik `.osm.pbf`, local
+Overpass JSON, or chunked Overpass into a SQLite R-Tree store) and **Mapterhorn global LiDAR
+elevation tiles** (`512×512` WebP Terrarium: `1.6 m–6.6 m` national LiDAR across Europe/Alps/US
+with automatic Copernicus GLO-30 fallback worldwide):
+
+```sh
+node scripts/generate_tiles.mjs --bbox 46.15,11.45,46.78,12.48 --zoom 10-15 --osm-pbf data/cache/nord-est-latest.osm.pbf --mbtiles data/dolomites_4k.mbtiles
+node scripts/tile_server.mjs --mbtiles data/dolomites_4k.mbtiles --osm-db data/dolomites_osm.sqlite --port 8766
+```
+
+`tile_server.mjs` serves pre-rendered zooms instantly from MBTiles and renders deeper zooms
+(`z=16–20`, using `3.3 m/px` LiDAR) on demand with permanent MBTiles caching.

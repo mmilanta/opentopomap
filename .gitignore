@@ -3,3 +3,7 @@ __pycache__/
 *.pyc
 .DS_Store
 data/
+tiles/*/*/*.png
+tiles/metadata.json
+*.mbtiles*
+*.sqlite*
