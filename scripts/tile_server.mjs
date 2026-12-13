@@ -98,10 +98,7 @@ const VIEWER_HTML = `<!DOCTYPE html>
 </style>
 </head>
 <body>
-<div id="viewport">
-  <div id="backLayer" class="tile-layer"></div>
-  <div id="frontLayer" class="tile-layer"></div>
-</div>
+<div id="viewport"></div>
 <div id="zoom" class="panel">
   <button id="zin" title="Zoom in">+</button>
   <button id="zout" title="Zoom out">−</button>
@@ -121,8 +118,6 @@ const VIEWER_HTML = `<!DOCTYPE html>
   const MAX_LAT = 85.0511287798066;
   const $ = (id) => document.getElementById(id);
   const viewport = $("viewport");
-  let backEl = $("backLayer");
-  let frontEl = $("frontLayer");
 
   const meta = await (await fetch("metadata.json", { cache: "no-store" })).json();
   if (meta.name) $("title").textContent = meta.name;
@@ -131,6 +126,7 @@ const VIEWER_HTML = `<!DOCTYPE html>
   const BUILD = meta.buildId || Date.now();
   const MIN_Z = meta.minzoom ?? 10;
   const MAX_Z = meta.maxzoom ?? 20;
+  const TEMPLATE = (meta.tiles && meta.tiles[0]) || \`{z}/{x}/{y}.png?v=\${BUILD}\`;
 
   const PLACES = [
     ["Whole Dolomites", 46.465, 11.96, 11],
@@ -177,38 +173,54 @@ const VIEWER_HTML = `<!DOCTYPE html>
     history.replaceState(null, "", "#" + view.z.toFixed(2) + "/" + vToLat(view.v).toFixed(5) + "/" + uToLon(view.u).toFixed(5));
   }
 
-  // Each zoom layer anchors its DOM tile positions to a local tile origin (ox, oy)
-  // so CSS left/top stay small (~ +/-2000px) and NEVER overflow Blink's 33.5M px LayoutUnit limit
-  // at deep zooms (z=18, 19, 20+).
-  let frontState = { z: null, ox: 0, oy: 0, tiles: new Map() };
-  let backState = { z: null, ox: 0, oy: 0, tiles: new Map() };
+  // Multi-zoom layer pool anchored to local tile origins (ox, oy) so CSS coordinates never
+  // exceed Blink's 33.5M px LayoutUnit limit AND previously loaded zoom layers stay visible
+  // underneath until the active zoom layer's tiles finish BOTH download and img.decode().
+  const layers = new Map();
+  let activeZ = null;
+  let pruneToken = 0;
 
-  function positionLayer(el, state, W, H) {
-    if (state.z === null) return;
-    const scale = Math.pow(2, view.z - state.z);
-    const worldPx = TILE * Math.pow(2, state.z);
-    const cx = view.u * worldPx - state.ox * TILE;
-    const cy = view.v * worldPx - state.oy * TILE;
+  function positionLayer(layer, W, H) {
+    const scale = Math.pow(2, view.z - layer.z);
+    const worldPx = TILE * Math.pow(2, layer.z);
+    const cx = view.u * worldPx - layer.ox * TILE;
+    const cy = view.v * worldPx - layer.oy * TILE;
     let tx = W / 2 - cx * scale;
     let ty = H / 2 - cy * scale;
-    // Pixel-snap when at integer zoom for crisp 1:1 4K physical pixel alignment
     if (Math.abs(scale - 1) < 1e-4) {
       const snap = window.devicePixelRatio || 1;
       tx = Math.round(tx * snap) / snap;
       ty = Math.round(ty * snap) / snap;
-      el.style.transform = \`translate(\${tx}px, \${ty}px)\`;
+      layer.el.style.transform = \`translate3d(\${tx}px, \${ty}px, 0)\`;
     } else {
-      el.style.transform = \`translate(\${tx}px, \${ty}px) scale(\${scale})\`;
+      layer.el.style.transform = \`translate3d(\${tx}px, \${ty}px, 0) scale(\${scale})\`;
     }
   }
 
-  function maybeClearBack() {
-    if (!backState.tiles.size) return;
-    for (const entry of frontState.tiles.values()) {
-      if (!entry.loaded) return;
-    }
-    backEl.innerHTML = "";
-    backState = { z: null, ox: 0, oy: 0, tiles: new Map() };
+  function isLayerReady(layer) {
+    if (!layer || !layer.tiles.size) return false;
+    for (const entry of layer.tiles.values()) if (!entry.ready) return false;
+    return true;
+  }
+
+  function hasAnyReady(layer) {
+    for (const entry of layer.tiles.values()) if (entry.ready) return true;
+    return false;
+  }
+
+  function pruneLayers() {
+    const active = layers.get(activeZ);
+    if (!isLayerReady(active)) return;
+    const token = ++pruneToken;
+    requestAnimationFrame(() => {
+      if (token !== pruneToken || !isLayerReady(layers.get(activeZ))) return;
+      for (const [z, layer] of layers) {
+        if (z !== activeZ) {
+          layer.el.remove();
+          layers.delete(z);
+        }
+      }
+    });
   }
 
   function render() {
@@ -224,29 +236,34 @@ const VIEWER_HTML = `<!DOCTYPE html>
     const curTileX = Math.floor(cxWorld / TILE);
     const curTileY = Math.floor(cyWorld / TILE);
 
-    // On zoom level change, promote current front layer to backLayer so zoom transitions NEVER flash blank!
-    if (frontState.z !== intZ) {
-      if (frontState.z !== null && frontState.tiles.size > 0) {
-        backEl.innerHTML = "";
-        const tmpEl = backEl; backEl = frontEl; frontEl = tmpEl;
-        backEl.style.zIndex = "1";
-        frontEl.style.zIndex = "2";
-        backState = frontState;
-      }
-      frontEl.innerHTML = "";
-      frontState = { z: intZ, ox: curTileX, oy: curTileY, tiles: new Map() };
-    } else if (Math.abs(curTileX - frontState.ox) > 64 || Math.abs(curTileY - frontState.oy) > 64) {
-      // Re-anchor local origin after panning far at deep zoom
-      frontState.ox = curTileX;
-      frontState.oy = curTileY;
-      for (const entry of frontState.tiles.values()) {
-        entry.el.style.left = ((entry.x - frontState.ox) * TILE) + "px";
-        entry.el.style.top = ((entry.y - frontState.oy) * TILE) + "px";
+    activeZ = intZ;
+    let active = layers.get(intZ);
+    if (!active) {
+      const el = document.createElement("div");
+      el.className = "tile-layer";
+      viewport.appendChild(el);
+      active = { z: intZ, ox: curTileX, oy: curTileY, el, tiles: new Map() };
+      layers.set(intZ, active);
+    } else if (Math.abs(curTileX - active.ox) > 64 || Math.abs(curTileY - active.oy) > 64) {
+      active.ox = curTileX;
+      active.oy = curTileY;
+      for (const entry of active.tiles.values()) {
+        entry.el.style.left = ((entry.x - active.ox) * TILE) + "px";
+        entry.el.style.top = ((entry.y - active.oy) * TILE) + "px";
       }
     }
 
-    positionLayer(backEl, backState, W, H);
-    positionLayer(frontEl, frontState, W, H);
+    // Drop completely unloaded intermediate zoom layers so they never shadow loaded fallbacks,
+    // and position every retained layer in lockstep during zoom/pan.
+    for (const [z, layer] of layers) {
+      if (z !== activeZ && !hasAnyReady(layer)) {
+        layer.el.remove();
+        layers.delete(z);
+        continue;
+      }
+      layer.el.style.zIndex = z === activeZ ? "100" : String(50 - Math.min(49, Math.abs(z - activeZ)));
+      positionLayer(layer, W, H);
+    }
 
     const halfW = W / 2 / scale, halfH = H / 2 / scale;
     let x0 = Math.max(0, Math.floor((cxWorld - halfW) / TILE) - 1);
@@ -268,23 +285,37 @@ const VIEWER_HTML = `<!DOCTYPE html>
       for (let x = x0; x <= x1; x++) {
         const key = \`\${intZ}/\${x}/\${y}\`;
         needed.add(key);
-        let entry = frontState.tiles.get(key);
+        let entry = active.tiles.get(key);
         if (!entry) {
           const wrap = document.createElement("div");
-          const lx = (x - frontState.ox) * TILE;
-          const ly = (y - frontState.oy) * TILE;
+          const lx = (x - active.ox) * TILE;
+          const ly = (y - active.oy) * TILE;
           wrap.style.cssText = \`position:absolute;left:\${lx}px;top:\${ly}px;width:\${TILE}px;height:\${TILE}px;\`;
 
           const img = document.createElement("img");
           img.className = "tile";
           img.width = TILE;
           img.height = TILE;
-          img.decoding = "async";
+          img.style.visibility = "hidden";
 
-          entry = { el: wrap, x, y, loaded: false };
-          img.onload = () => { entry.loaded = true; maybeClearBack(); updateStats(intZ); };
-          img.onerror = () => { img.style.display = "none"; entry.loaded = true; maybeClearBack(); updateStats(intZ); };
-          img.src = \`\${intZ}/\${x}/\${y}.png?v=\${BUILD}\`;
+          entry = { el: wrap, x, y, ready: false };
+          const markReady = () => {
+            img.style.visibility = "visible";
+            entry.ready = true;
+            pruneLayers();
+            updateStats();
+          };
+          img.onload = () => {
+            if (img.decode) img.decode().then(markReady, markReady);
+            else markReady();
+          };
+          img.onerror = () => {
+            img.style.display = "none";
+            entry.ready = true;
+            pruneLayers();
+            updateStats();
+          };
+          img.src = TEMPLATE.replace("{z}", intZ).replace("{x}", x).replace("{y}", y);
           wrap.appendChild(img);
 
           const box = document.createElement("div");
@@ -295,18 +326,18 @@ const VIEWER_HTML = `<!DOCTYPE html>
           box.style.display = showGrid ? "block" : "none";
           wrap.appendChild(box);
 
-          frontEl.appendChild(wrap);
-          frontState.tiles.set(key, entry);
+          active.el.appendChild(wrap);
+          active.tiles.set(key, entry);
         } else {
           entry.el.lastChild.style.display = showGrid ? "block" : "none";
         }
       }
     }
 
-    for (const [key, entry] of frontState.tiles) {
-      if (!needed.has(key)) { entry.el.remove(); frontState.tiles.delete(key); }
+    for (const [key, entry] of active.tiles) {
+      if (!needed.has(key)) { entry.el.remove(); active.tiles.delete(key); }
     }
-    maybeClearBack();
+    pruneLayers();
 
     const lat = vToLat(view.v);
     const pxPerM = (TILE * Math.pow(2, view.z)) / (WORLD * Math.cos((lat * Math.PI) / 180));
@@ -315,15 +346,16 @@ const VIEWER_HTML = `<!DOCTYPE html>
     const m = nice.filter((v) => v <= target).pop() || 1;
     $("scaleBar").style.width = (m * pxPerM) + "px";
     $("scaleText").textContent = m >= 1000 ? (m / 1000) + " km" : m + " m";
-    updateStats(intZ);
+    updateStats();
     writeHash();
   }
 
-  function updateStats(intZ) {
+  function updateStats() {
+    const active = layers.get(activeZ);
     let pending = 0;
-    for (const e of frontState.tiles.values()) if (!e.loaded) pending++;
-    const loadTxt = pending ? \` · rendering \${pending}…\` : "";
-    $("stats").textContent = \`z \${view.z.toFixed(1)} (z\${intZ}, \${TILE * DPR}px @\${DPR}x)\${loadTxt}\`;
+    if (active) for (const e of active.tiles.values()) if (!e.ready) pending++;
+    const loadTxt = pending ? \` · loading \${pending}…\` : "";
+    $("stats").textContent = \`z \${view.z.toFixed(1)} (z\${activeZ}, \${TILE * DPR}px @\${DPR}x)\${loadTxt}\`;
   }
 
   function zoomAt(dz, sx, sy) {
@@ -336,24 +368,10 @@ const VIEWER_HTML = `<!DOCTYPE html>
     render();
   }
 
-  let snapTimer = 0;
-  function scheduleZoomSnap() {
-    clearTimeout(snapTimer);
-    // Settle onto exact integer zoom after wheel stops so 4K pixels align 1:1 with screen pixels
-    snapTimer = setTimeout(() => {
-      const snapped = Math.max(MIN_Z, Math.min(MAX_Z, Math.round(view.z)));
-      if (Math.abs(snapped - view.z) > 0.005) {
-        view.z = snapped;
-        render();
-      }
-    }, 180);
-  }
-
   viewport.addEventListener("wheel", (e) => {
     e.preventDefault();
     const r = viewport.getBoundingClientRect();
     zoomAt(-e.deltaY * (e.ctrlKey ? 0.012 : 0.0025), e.clientX - r.left, e.clientY - r.top);
-    scheduleZoomSnap();
   }, { passive: false });
 
   let drag = null;

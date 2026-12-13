@@ -11,6 +11,7 @@ export class MBTilesStore {
     this.filePath = filePath;
     this.db = new DatabaseSync(filePath);
     this.db.exec(`
+      PRAGMA busy_timeout = 10000;
       PRAGMA journal_mode = WAL;
       PRAGMA synchronous = NORMAL;
       CREATE TABLE IF NOT EXISTS metadata (name TEXT PRIMARY KEY, value TEXT);

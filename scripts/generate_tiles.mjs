@@ -365,6 +365,9 @@ async function main() {
     : "© OpenStreetMap contributors · Elevation AWS Terrain Tiles (Terrarium)";
 
   if (mbtiles) {
+    const prev = mbtiles.getMetadata();
+    const minz = prev.minzoom != null ? Math.min(Number(prev.minzoom), opts.zooms[0]) : opts.zooms[0];
+    const maxz = prev.maxzoom != null ? Math.max(Number(prev.maxzoom), opts.zooms[opts.zooms.length - 1]) : opts.zooms[opts.zooms.length - 1];
     mbtiles.setMetadata({
       name: opts.name,
       format: "png",
@@ -373,8 +376,8 @@ async function main() {
       tileSize: opts.tileSize,
       dpr: opts.dpr,
       demSource: opts.demSource,
-      minzoom: opts.zooms[0],
-      maxzoom: opts.zooms[opts.zooms.length - 1],
+      minzoom: minz,
+      maxzoom: maxz,
       bounds: `${west},${south},${east},${north}`,
       center: `${centerLon},${centerLat},${centerZ}`,
       attribution: attrib,

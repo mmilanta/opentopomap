@@ -66,3 +66,9 @@ node scripts/tile_server.mjs --mbtiles data/dolomites_4k.mbtiles --osm-db data/d
 
 `tile_server.mjs` serves pre-rendered zooms instantly from MBTiles and renders deeper zooms
 (`z=16–20`, using `3.3 m/px` LiDAR) on demand with permanent MBTiles caching.
+
+To export a compact static WebP site (suitable for GitHub Pages):
+
+```sh
+node scripts/export_static_site.mjs --mbtiles data/dolomites_4k.mbtiles --out data/gh-pages --max-zoom 15 --quality 86
+```
