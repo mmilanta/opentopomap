@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Latemar Group · Land cover</title>
+  <link rel="stylesheet" href="style.css">
+  <script defer src="covers.js"></script>
+  <script defer src="traced.js"></script>
+  <script defer src="map.js"></script>
+  <script defer src="review.js"></script>
+</head>
+<body>
+  <header class="header">
+    <div>
+      <p class="location">SÜDTIROL, DOLOMITES</p>
+      <h1>Latemar Group</h1>
+    </div>
+    <nav aria-label="Map mode">
+      <button id="explore" aria-pressed="true">Explore</button>
+      <button id="start-review" aria-pressed="false">Review</button>
+    </nav>
+    <a class="export" id="export" download="latemar-osm-covers.geojson">Download GeoJSON</a>
+  </header>
+  <main>
+    <section class="map" aria-label="Latemar imagery map">
+      <canvas id="map" tabindex="0" aria-label="Imagery and land-cover outlines. Drag or use the arrow keys to pan. Use plus and minus to zoom."></canvas>
+      <img id="imagery" src="orthophoto.webp" alt="" hidden>
+      <div class="map-controls" aria-label="Map controls">
+        <button id="zoom-in" type="button" aria-label="Zoom in">+</button>
+        <button id="zoom-out" type="button" aria-label="Zoom out">−</button>
+        <button id="reset" type="button">Fit</button>
+      </div>
+      <div class="inspect">
+        <select id="location" aria-label="Zoom to a detail">
+          <option value="">Zoom to…</option>
+          <option value="3830,895,510">Karersee</option>
+          <option value="4900,855,1190">Carezza village</option>
+          <option value="3840,3400,1450">North face</option>
+          <option value="2080,2170,750">Forest clearings</option>
+          <option value="650,6140,1380">Ski runs</option>
+        </select>
+        <button id="refocus" hidden>Fit polygon</button>
+        <button type="button" id="compare" title="Hold to see the image without polygons">Hold to compare</button>
+        <button id="outline" aria-pressed="false" hidden>Outline only</button>
+      </div>
+      <div class="north" aria-label="North is up"><span>↑</span>N</div>
+      <div class="scale" aria-hidden="true"><span id="scale-line"></span><span id="scale-label"></span></div>
+      <div class="feature" id="feature" hidden>
+        <output aria-live="polite" aria-atomic="true">
+          <strong id="feature-type"></strong>
+          <code id="feature-tag"></code>
+          <span id="feature-source"></span>
+          <button id="review-one" hidden>Review this polygon →</button>
+        </output>
+        <button id="feature-close" type="button" aria-label="Close feature details">×</button>
+      </div>
+      <p class="map-error" id="map-error" hidden></p>
+    </section>
+    <aside aria-labelledby="covers-title">
+      <div class="sidebar-top">
+        <h2 id="covers-title">Land cover</h2>
+        <p id="summary">Loading areas…</p>
+        <label class="basemap" for="coverage">
+          Cover layer
+          <select id="coverage">
+            <option value="traced">Refined land cover</option>
+            <option value="osm">OpenStreetMap reference</option>
+          </select>
+        </label>
+        <label class="basemap" for="basemap">
+          Imagery
+          <select id="basemap">
+            <option value="orthophoto">Südtirol aerial · 2023</option>
+            <option value="satellite">Sentinel-2 satellite · 2025</option>
+          </select>
+        </label>
+        <label class="review-toggle" id="review-control"><input id="review" type="checkbox"> Outline areas needing review</label>
+        <div class="opacity-control">
+          <label for="opacity">Fill opacity</label>
+          <output id="opacity-value" for="opacity">28%</output>
+          <input id="opacity" type="range" min="0" max="100" value="28">
+        </div>
+        <div class="actions">
+          <button id="all" type="button">Show all</button>
+          <button id="none" type="button">Hide all</button>
+        </div>
+      </div>
+      <div class="layers" id="layers" aria-label="Filter by cover type"></div>
+    </aside>
+    <aside id="workbench" hidden aria-label="Review land cover">
+      <div class="queue">
+        <div class="line"><h2>Review</h2><button id="undo" disabled>↶ Undo</button></div>
+        <select id="queue" aria-label="Review queue"></select>
+        <div class="line"><span id="progress-label"></span><span id="percent"></span></div>
+        <progress id="progress" aria-label="Review progress"></progress>
+      </div>
+      <div id="decision">
+        <div class="line"><span id="state"></span><span id="size"></span></div>
+        <h3 aria-live="polite"><span class="swatch"></span><span id="current-cover"></span></h3>
+        <div class="line"><code id="current-tag"></code><span id="area-id"></span></div>
+        <p id="cue"></p>
+        <label>Land cover<select id="correct"></select></label>
+        <label>Review note <span>· optional</span>
+          <textarea id="note" rows="2" maxlength="500" placeholder="What needs attention?"></textarea>
+        </label>
+        <button id="accept"><span>Approve &amp; next</span> <kbd>A</kbd></button>
+        <div class="line buttons">
+          <button id="flag">Flag boundary <kbd>F</kbd></button>
+          <button id="skip">Skip <kbd>S</kbd></button>
+        </div>
+      </div>
+      <div id="complete" hidden><h3>Queue complete</h3><p>Choose another queue or revisit your decisions.</p><button id="revisit">Revisit this queue</button></div>
+      <div class="review-bottom">
+        <div class="line"><button id="previous" aria-label="Previous polygon">←</button><span id="position"></span><button id="next" aria-label="Next polygon">→</button></div>
+        <p id="save-status" role="status"></p>
+        <a id="export-queue" href="#" download>Download queue as GeoJSON</a>
+        <span class="hint">Hold <kbd>Space</kbd> to see the aerial image</span>
+      </div>
+    </aside>
+  </main>
+  <footer>
+    <span id="orthophoto-credit">Imagery: <a href="https://www.dati.gov.it/node/view-dataset/dataset?id=efd9ce5b-f265-4fc1-8f0b-fbb036cf772a">Autonomous Province of Bolzano – South Tyrol</a>, Ortofoto 2023, reprojected and cropped · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a></span>
+    <span id="satellite-credit" hidden>Imagery: <a href="https://cloudless.eox.at/">EOxCloudless</a> by EOX IT Services GmbH (contains modified Copernicus Sentinel data 2025) · <a href="https://cloudless.eox.at/license-non-commercial">CC BY-NC-SA 4.0</a></span>
+    <span id="terrain-credit">Cover derived from Südtirol aerial, CIR and elevation data · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a></span>
+    <span>© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a></span>
+  </footer>
+</body>
+</html>
