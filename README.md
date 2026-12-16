@@ -6,59 +6,115 @@ the southern tip of the Rosengarten / Catinaccio. The land-cover editor works wo
 ## World land-cover editor
 
 Run `python3 scripts/latemar_notes.py serve` and open [the world map](http://127.0.0.1:8767/).
-Search by name or enter `latitude, longitude`. **World** fits the overview and
-[Latemar](http://127.0.0.1:8767/#latemar-map) jumps to the mountains. **Auto** uses
-Esri World Imagery worldwide and adds the South Tyrol aerial survey and close-ups
-only when viewing the Latemar survey in **Local** or **Differences**. Choose Esri
-World Imagery explicitly to keep the same imagery across overlays.
-Other choices include OpenStreetMap, a custom HTTPS XYZ tile URL and a blank
-canvas. Use imagery you have permission to trace. When opening the HTML directly, name
-search, automatic OSM preview and the OSM street background are unavailable.
+Use **Editing file** in the sidebar to choose a map from `data/`. The default
+is [data/edits.json](data/edits.json). **+ New** creates an empty map without
+overwriting an existing file. **Copy link** copies a local URL such as
+`http://127.0.0.1:8767/?file=edits.json`. It opens that file on the same server.
+Each tab has its own selection. Changing files keeps the view and background.
+**Reload** checks the folder and reads the selected file again after external edits.
+An outdated tab cannot overwrite a newer revision.
 
-1. Zoom to level 9 or closer for a generalised [Shortbread](https://shortbread-tiles.org/schema/1.0/)
-   OSM preview. Click an area to inspect the cover class, load the object for editing
-   or leave a note. Click an unfilled location to load nearby data or place a note.
-   The preview has no editable IDs. The editor checks the actual polygons at that point.
-2. **Load OSM here** at level 16 or closer fetches full geometry from the
-   [OSM editing API](https://operations.osmfoundation.org/policies/api/) for one viewport.
-   The editor requests missing members of up to 12 land-cover relations sequentially.
-   A very large area with no vertices in the viewport may only appear in the preview.
-   If the request is too dense, zoom in. If a polygon is missing, try loading near its edge.
-3. Select an OSM polygon to change or remove its local cover, or **Draw area** for a new
-   polygon. Drawing adds an independent shape and does not split overlapping areas.
-   Compare **OSM** (source), **Local** (source with survey corrections and edits), and
-   **Differences** (survey differences and manual edits).
-4. **OSM** uses the same worldwide sources across the entire region. The Latemar
-   survey loads at level 11 in **Local** and **Differences**. **Local** uses
-   the survey inside its boundary, including browser review decisions. Click a trace
-   or a difference to review that polygon. **Differences** compares the survey to its
-   bundled OSM snapshot. The survey checkbox lets you inspect world coverage alone.
-5. Use **Manual edits** or the colored map dots to return to an edit. Reload OSM for
-   that area to see the shape of a modified or removed feature after reopening the map.
-   A purple warning means the underlying data changed. Inspect and reapply or undo.
-6. **Export diff** downloads a JSON patch of manual world edits. **Import** restores
-   patches, keeping existing edits on duplicate IDs. Browser storage is specific to the
-   origin and browser profile. Notes and survey reviews are stored separately.
+Each map contains edits, reviews and note text. Only `edits.json` is tracked by
+default. Download other files to share them. Nothing is uploaded to OpenStreetMap.
 
-The `openberg-cover/v1` patch stores one record per changed object. A modification or
-removal records the OSM way/relation ID, version, original and proposed tags, a geometry
-fingerprint and a locator in latitude/longitude order. Only additions include full GeoJSON
-geometry (longitude/latitude). The source extract stays in memory. Removing cover hides
-it locally. The tool never sends edits to OSM. A patch is for local review and cannot
-be uploaded as an OSMChange file. Run `node --test tests/*.test.cjs` to check
-composition, source conflicts, patch parsing and multipolygon completion.
+- **OSM** shows the worldwide [Shortbread preview](https://shortbread-tiles.org/schema/1.0/)
+  from zoom 9. **Load OSM here** at zoom 16 or closer fetches editable polygons from
+  the [OSM API](https://operations.osmfoundation.org/policies/api/), including up to
+  twelve incomplete multipolygon relations. A large way with no vertices in the
+  viewport can be missing from the API response. Try loading near its boundary.
+- **Local** draws the file's area corrections on top of OSM. Explicit edits to
+  individual objects take priority. Select a loaded polygon to change or remove
+  cover, or use **Draw area** to draw a new polygon.
+- **Differences** shows the stored changes. Area corrections compare with the OSM
+  objects present when the outlines were compiled. The preview is generalised and
+  has no stable IDs. Loading full objects checks their tags and available versions.
+  Purple marks conflicts. Review the current source before reapplying a change.
+- Right-click to add a note. **Show open notes** controls the markers separately
+  from the overlay. Resolved entries remain in the list and can be reopened.
+- **Download** saves the complete file. **Import v1** merges manual edits from
+  older `openberg-cover/v1` patches. The first visit also imports old local edits,
+  notes and matching review decisions from that browser origin without deleting
+  the backup. The server file takes precedence for duplicate IDs.
 
-The world view uses Leaflet 1.9.4 and osmtogeojson 3.0.0-beta.5 from `latemar/vendor/`.
-The same directory contains the bundled vector tile decoder using @mapbox/vector-tile
-2.0.4 and pbf 4.0.1. Preview tiles come from the [OSM vector tile service](https://operations.osmfoundation.org/policies/vector/).
+Search by name or enter `latitude, longitude`. **Auto** uses Esri World Imagery,
+adding [AGEA 2023](https://geoportale.agea.gov.it/) around Latemar from zoom 12.
+Use the imagery picker to choose the AGEA mosaic, Esri, OpenStreetMap, custom
+HTTPS XYZ tiles or no background. Imagery stays fixed when switching overlays.
+Use imagery you have permission to trace. See [source credits](latemar/sources.html).
+
+### Terrain review
+
+Open the [Latemar crest comparison](http://127.0.0.1:8767/#crest) or select
+**Latemar crest** to see the relief with land cover hidden. Switch overlays
+without changing the background. Click a feature to inspect it or leave a note.
+Cliff ticks point downhill, ridges and arêtes are dashed, triangles mark peaks
+and paired triangles mark saddles. Point heights are OSM values. The
+[Mapterhorn](https://mapterhorn.com/attribution/) background is shaded in
+the browser. Its resolution varies by region. The local lines were drawn by
+hand using the relief, elevation cross sections and AGEA 2023 imagery.
+
+At zoom 13 or closer **Load terrain here** requests a view from
+[Overpass](https://overpass-api.de/). **Load OSM here** also imports the
+terrain in the returned OSM extract. Both services may omit ways with no
+nodes in view. For a reusable local reference, run
+`python3 scripts/cache_landforms.py path/to/extract.osm` with a node-first XML
+extract containing complete ways and reload. This replaces the ignored
+`latemar/cache/landforms.json` cache. Without the cache the first view of a
+revised line at zoom 13 or higher requests terrain automatically. Use the
+load buttons when moving elsewhere or refreshing an old extract.
+
+### File format
+
+`openberg-map/v1` has three collections. Each geometry is GeoJSON in longitude,
+latitude order. The `at` locator is in latitude, longitude order.
+
+- `edits` contains only changes. A `paint` record replaces cover inside a polygon
+  with its `after` class. Its `before` array holds [object ID, tag, optional version]
+  references or is empty for previously unmapped ground. These polygons have
+  disjoint interiors. Matching cover is inherited from OSM. A `trace` ID links
+  an original survey face to its review queue.
+- In the same array, `add` stores a new polygon. `modify` and `remove` store an
+  OSM ID, version, geometry fingerprint, original and proposed tags and a locator.
+  The map fetches these objects as their locators come into view. Changes to the
+  source suspend the edit until review. Removing cover leaves the OSM object intact.
+- A `terrain` edit stores a hand-drawn LineString, kind, reason and locator.
+  A new line has a `terrain/` ID. A replacement has an OSM way ID, version and
+  geometry fingerprint. Unverified replacements wait for their source. Pink
+  dashes show the original in Differences and purple flags changed OSM sources.
+- `notes` keeps an ID, point, text, resolution status, version and timestamp.
+  `resolved_by` optionally links to the edits that addressed a note.
+  `reviews` holds original survey decisions and their comments. A correction
+  regenerates just the affected area records, including on undo.
+
+The world view uses Leaflet, osmtogeojson and the vector tile decoder in
+`latemar/vendor/`. Preview tiles come from the [OSM vector tile service](https://operations.osmfoundation.org/policies/vector/).
 Place names are sent to [Nominatim](https://operations.osmfoundation.org/policies/nominatim/)
-only on submission. Map tiles are requested from the selected provider.
+on submission. Map tiles are requested from the selected provider.
+
+### Updating the hand traces
+
+[Additional outlines](latemar/adjacent-traces.txt) were drawn by eye using AGEA
+2023, South Tyrol 2023 and Trentino 2015 aerial imagery. Each line gives a cover
+type followed by x,y vertices on a 1538 × 1620 grid spanning 11.50–11.64° E and
+46.333–46.435° N, starting in the northwest. Earlier traces win at overlaps.
+A leading `+` fills only gaps, extending across matching cover in the authoring
+preview. The compiler protects the original survey and unrelated OSM classes.
+
+Use GDAL with Python bindings, NumPy, Shapely 2.1+ and an extract covering the grid.
+The first command creates an intermediate comparison. The second replaces only
+the `outline/` edits. Keep the original survey review files for the separate
+review tool. The world map reads the resulting patch directly.
+
+```sh
+python3 scripts/extend_latemar.py extract.osm.pbf
+python3 scripts/survey_patch.py --outlines
+```
 
 ## Latemar imagery comparison
 
-Select **Review Latemar** or open [the survey](latemar/index.html#survey) directly.
-This offline view keeps its original imagery, OSM snapshot, traces, notes
-and review decisions for the Latemar area in South Tyrol.
+Select **Review Latemar** in the Latemar area of the sidebar or open [the survey](latemar/index.html#survey) directly.
+This view keeps the original imagery, OSM snapshot and traces for South Tyrol.
+On the local server it shares point notes and review decisions with the world map.
 **Background imagery** offers aerial, infrared
 and satellite images. **Open aligned image…** loads a local JPEG, PNG or WebP for this session.
 The image must already match the full map extent and projection below. It stays in the browser.
@@ -67,7 +123,7 @@ The **Land cover** switch keeps the current view and imagery. Each overlay remem
 own filters during the session.
 
 - **OSM** shows the bundled OpenStreetMap land-cover extract.
-- **Local** shows the refined polygons including corrections saved in this browser.
+- **Local** shows the refined polygons including saved review corrections.
 - **Differences** highlights different cover in orange, gaps in the OSM extract in turquoise
   and conflicting OSM classes in purple. Matching areas stay transparent. Click a highlight
   to compare the tags, open the OSM object or review the local polygon. On returning to
@@ -91,9 +147,8 @@ Right-click a location, describe the change and choose **Save note**. On touch s
 choose **Notes → Place a note**, then tap the map. Click a red dot to edit or resolve it.
 The **Notes** menu lists open and resolved items. Select a note there to zoom to it or reopen it.
 
-The server writes `data/latemar-notes.json` in this workspace. Run
-`python3 scripts/latemar_notes.py list` to see open notes with coordinates in the same
-pixel grid as `traces.txt`. After correcting the source and rebuilding the coverage, run
+The server writes the selected editing file. Pass `--file NAME.json` to the commands below to select another file in `data/`. Run
+`python3 scripts/latemar_notes.py list` to see open notes with geographic coordinates. After correcting the source and rebuilding the coverage, run
 `python3 scripts/latemar_notes.py resolve NOTE_ID`. Reload the map to see the revised layer.
 Resolution only changes the note status. Notes stay at their coordinates across rebuilds.
 
@@ -115,8 +170,8 @@ areas, individual original cover types, flagged boundaries and previously review
    boundary for later redrawing. Both actions save the selected class and any note, then advance.
    **S** skips without a decision. The arrows revisit other polygons. **Undo** reverses the last
    decision in this session.
-3. Decisions persist in local browser storage. A new layer carries forward reviews for
-   matching outlines and original classes. Changed polygons need a fresh review. Drafts are temporary.
+3. The server writes decisions to the selected map file. When opened directly from disk,
+   the review tool uses browser storage. Drafts are temporary.
    Export before changing browsers, rebuilding the layer or clearing storage. The top download
    includes the full layer. **Download queue as GeoJSON** includes only the current queue.
    Class queues retain their original members after corrections. Saved features include

@@ -2,7 +2,7 @@
 
 (() => {
   const el = id => document.getElementById(id);
-  const popup = () => L.popup({autoPanPaddingTopLeft: [14, 85], autoPanPaddingBottomRight: [14, 38]});
+  const popup = () => L.popup({autoPanPaddingTopLeft: [14, 14], autoPanPaddingBottomRight: [14, 38]});
   const map = L.map("world-map", {
     preferCanvas: true, minZoom: 0, maxZoom: 21, maxBounds: [[-85.05113, -180], [85.05113, 180]],
     maxBoundsViscosity: 1, zoomSnap: 0,
@@ -24,6 +24,7 @@
     remove: ["Removed", "#fd8e98"], conflict: ["Check OSM", "#df9cff"],
   };
   const cover = worldCover(map, colors, operations, text);
+  const terrain = worldLandforms(map, notify);
   function text(tag) {
     const name = tag.split("=")[1].replace(/[_-]/g, " ");
     return name[0].toUpperCase() + name.slice(1);
@@ -58,77 +59,173 @@
   const key = CoverPatch.format;
   let edits = new Map(), notes = new Map(), base = new Map();
   let bounds, boundary, loading = false, unavailable = false;
-  let storedEdits, storedNotes;
-  const noteKey = "openberg-notes/v1";
-  try {
-    storedEdits = localStorage.getItem(key);
-    storedNotes = localStorage.getItem(noteKey);
-    if (storedEdits) edits = CoverPatch.read(storedEdits, colors);
-    notes = new Map(JSON.parse(storedNotes || "[]").map(n => [n.id, n]));
-  } catch {
-    unavailable = true;
-    notify("Cannot read browser storage. Saving is disabled.");
+  let terrainEdits = [], areas = [], saving = false, ready = false;
+  const picker = el("editing-file");
+  const createForm = el("create-file");
+  let file = MapStore, opening = false;
+  let filenames = new Set([file.name]);
+  function showFiles() {
+    picker.replaceChildren(...[...filenames].sort().map(name => new Option(name, name)));
+    picker.value = file.name;
+    picker.disabled = opening;
+    el("reload-file").disabled = opening;
+    el("copy-link").disabled = opening || !ready;
+    el("new-file").disabled = opening;
+    createForm.querySelector("button").disabled = opening;
+    el("file-status").textContent = ready ? file.path + " · Local only" : unavailable ? "No file open" : "Opening map…";
+  }
+  async function listFiles() {
+    try {
+      const response = await fetch("/api/files", {cache: "no-store"});
+      if (!response.ok) throw Error();
+      filenames = new Set([...await response.json(), file.name]);
+      showFiles();
+    } catch { notify("Could not list files in data/. Check the local map server."); }
+  }
+  function newFileForm(show) {
+    createForm.hidden = !show;
+    el("new-file").textContent = show ? "Cancel" : "+ New";
+    el("new-file").setAttribute("aria-expanded", String(show));
+    if (show) el("filename").focus();
+    else createForm.reset();
+  }
+  el("new-file").onclick = () => newFileForm(createForm.hidden);
+  createForm.onsubmit = event => {
+    event.preventDefault();
+    const name = el("filename").value.trim().replace(/\.json$/i, "");
+    if (!name) return notify("Enter a filename.");
+    openMap(mapStore(name + ".json"), true);
+  };
+  picker.onchange = () => {
+    const next = picker.value;
+    picker.value = file.name;
+    if (next !== file.name) openMap(mapStore(next));
+  };
+  el("reload-file").onclick = () => {
+    listFiles();
+    openMap(mapStore(file.name));
+  };
+  el("copy-link").onclick = async () => {
+    const url = new URL(location.href);
+    url.searchParams.set("file", file.name);
+    try {
+      await navigator.clipboard.writeText(url.href);
+      notify("Local map link copied.");
+    } catch { notify("Copy the map link from the address bar."); }
+  };
+  async function openMap(next = MapStore, create = false, retries = 0) {
+    if (saving || opening) return notify("Wait for the current file operation to finish.");
+    const note = el("world-map").querySelector("textarea");
+    if (draft || placing || (note && note.value !== note.defaultValue)) {
+      return notify("Finish or cancel your current edit before switching files.");
+    }
+    opening = true;
+    el("world-map").inert = true;
+    showFiles();
+    // Keep this tab's active file and revision intact until the next one opens.
+    try {
+      if (create) {
+        const response = await fetch("/api/files", {
+          method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({name: next.name}),
+        });
+        const result = await response.json();
+        if (!response.ok) throw Error(result.error);
+      }
+      const data = await next.open(colors);
+      const manual = data.edits.filter(e => !["paint", "terrain"].includes(e.op));
+      const nextEdits = CoverPatch.read(serialize(new Map(manual.map(e => [e.id, e]))), colors);
+      const nextNotes = new Map(data.notes.map(n => [n.id, n]));
+      const nextTerrain = data.edits.filter(e => e.op === "terrain");
+      terrain.setEdits(nextTerrain);
+      areas = data.edits.filter(e => e.op === "paint");
+      terrainEdits = nextTerrain;
+      edits = nextEdits;
+      notes = nextNotes;
+      if (next.name !== file.name) {
+        const url = new URL(location.href);
+        url.searchParams.set("file", next.name);
+        history.replaceState(null, "", url);
+      }
+      file = next;
+      filenames.add(file.name);
+      ready = true;
+      unavailable = false;
+      newFileForm(false);
+      map.closePopup();
+      render();
+      fetchTargets();
+    } catch (error) {
+      if (!ready) {
+        unavailable = true;
+        el("saved").textContent = error.message;
+      }
+      if (!ready && retries > 0) {
+        setTimeout(() => {
+          if (!ready && !opening && file === next) openMap(next, false, retries - 1);
+        }, 2500);
+      } else notify(error.message);
+    } finally {
+      opening = false;
+      el("world-map").inert = false;
+      showFiles();
+    }
   }
   function serialize(values) { return JSON.stringify({format: key, changes: [...values.values()]}); }
-  function save(store, id, value) {
+  async function save(store, id, value) {
+    if (store !== edits && store !== notes) return notify("Map changed. Reopen this item.");
     const next = new Map(store);
     if (value) next.set(id, value);
     else next.delete(id);
-    if (commit(store, next)) {
+    if (await commit(store, next)) {
       if (value?.op && overlay.value === "osm") overlay.value = "local";
       render();
       return true;
     }
     return false;
   }
-  function commit(store, next) {
+  async function commit(store, next) {
+    if (!ready || saving || opening) return notify("Wait for the map file to finish loading or saving.");
+    saving = true;
     try {
-      if (unavailable) throw Error();
-      const storageKey = store === edits ? key : noteKey;
-      if (localStorage.getItem(storageKey) !== (store === edits ? storedEdits : storedNotes)) {
-        notify("Changes were made in another tab. Reload before saving.");
-        return false;
-      }
-      const encoded = store === edits ? serialize(next) : JSON.stringify([...next.values()]);
-      localStorage.setItem(storageKey, encoded);
-      if (store === edits) storedEdits = encoded;
-      else storedNotes = encoded;
-    } catch {
-      notify("Could not save this change. Check browser storage.");
+      const changed = [...next.values()].filter(item => item !== store.get(item.id));
+      const discard = [...store.keys()].filter(id => !next.has(id));
+      const result = await file.write(store === edits ? {edits: changed, discard} : {notes: changed});
+      if (store === edits) edits = next;
+      else for (const note of result.notes) notes.set(note.id, note);
+      map.closePopup();
+      return true;
+    } catch (error) {
+      notify(error.message);
       return false;
-    }
-    if (store === edits) edits = next;
-    else notes = next;
-    map.closePopup();
-    return true;
+    } finally { saving = false; }
   }
   el("restore").onclick = () => el("import-file").click();
   el("import-file").onchange = async event => {
-    const file = event.target.files[0];
+    const incomingFile = event.target.files[0];
+    const destination = file;
     event.target.value = "";
-    if (!file) return;
+    if (!incomingFile || opening) return;
     let incoming;
     try {
-      incoming = CoverPatch.read(await file.text(), colors);
+      incoming = CoverPatch.read(await incomingFile.text(), colors);
     } catch { return notify("Invalid cover patch. No edits imported."); }
+    if (destination !== file) return notify("File changed. Choose the import again.");
     const merged = new Map(edits);
     for (const [id, change] of incoming) {
       if (!merged.has(id)) merged.set(id, change);
     }
     const count = merged.size - edits.size;
-    if (!count || commit(edits, merged)) {
+    if (!count || await commit(edits, merged)) {
       render();
       notify("Imported " + count + " edits. Kept " + (incoming.size - count) + " existing edits.");
     }
   };
   el("download").onclick = () => {
     const link = document.createElement("a");
-    link.href = URL.createObjectURL(new Blob([serialize(edits)], {type: "application/json"}));
-    link.download = "openberg-cover.patch.json";
+    link.href = file.url("edits");
+    link.download = file.name;
     link.click();
-    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
   };
-
   let tiles, tileError = false;
   const http = location.protocol.startsWith("http");
   const streets = el("basemap").querySelector('[value="streets"]');
@@ -143,13 +240,13 @@
     if (name === "custom" && !custom) return;
     if (tiles) tiles.remove();
     tileError = false;
-    if (name === "blank") return;
+    if (name === "blank" || name === "agea") return;
     const url = custom || (name === "streets" ? "https://tile.openstreetmap.org/{z}/{x}/{y}.png"
       : "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}");
-    tiles = L.tileLayer(url, {
+    tiles = (name === "relief" ? shadedRelief() : L.tileLayer(url, {
       maxNativeZoom: aerial ? 18 : 19, maxZoom: 21, noWrap: true, bounds: [[-85, -179.99999], [85, 179.99999]],
       attribution: aerial ? 'Esri, Maxar, Earthstar Geographics &amp; <a href="https://esriurl.com/WorldImageryContributors">partners</a>' : "",
-    }).on("tileerror", () => {
+    })).on("tileerror", () => {
       if (!tileError) notify("Some tiles are unavailable. Try another background.");
       tileError = true;
     }).addTo(map);
@@ -170,8 +267,13 @@
   }
   resizeWorld();
   map.on("resize", resizeWorld);
-  el("fit-world").onclick = () => go([24, 0], map.getMinZoom());
-  el("latemar").onclick = () => go([46.3919, 11.583], 16);
+  el("crest").onclick = () => {
+    el("basemap").value = "relief";
+    el("basemap").dispatchEvent(new Event("change"));
+    el("show-cover").checked = false;
+    el("show-cover").dispatchEvent(new Event("change"));
+    map.fitBounds([[46.3568, 11.551], [46.392, 11.59]], {padding: [25, 35], maxZoom: 16, animate: false});
+  };
   const placeCache = new Map();
   let lastSearch = 0;
   if (!http) el("query").placeholder = "Latitude, longitude";
@@ -204,7 +306,32 @@
     finally { submit.disabled = false; }
   };
 
-  // Only explicit editing requests fetch full OSM objects.
+  // Resolve saved OSM IDs as they come into view. Only the delta and
+  // fingerprint live on disk, so a reload never applies an old geometry.
+  const targets = new Map(), pending = new Set();
+  async function fetchTargets() {
+    if (!ready || map.getZoom() < 11) return;
+    for (const edit of edits.values()) {
+      const {id, op, at} = edit;
+      if (op === "add" || targets.has(id) || base.has(id) || pending.has(id) || !map.getBounds().pad(.25).contains(at)) continue;
+      pending.add(id);
+      try {
+        const reply = await fetch("https://api.openstreetmap.org/api/0.6/" + id + "/full.json",
+          {signal: AbortSignal.timeout(18000)});
+        if (!reply.ok) throw Error();
+        const feature = osmtogeojson(await reply.json(), {flatProperties: false}).features.find(f => f.id === id);
+        if (!feature || feature.properties.tainted) throw Error();
+        const {tags, meta} = feature.properties;
+        const tag = ["natural", "landuse"].map(k => k + "=" + tags[k]).find(t => colors[t]);
+        if (!tag) throw Error();
+        targets.set(id, {id, geometry: feature.geometry, tag, version: meta.version});
+        if (!base.has(id)) base.set(id, targets.get(id));
+        render();
+      } catch { notify("Could not verify " + id + ". Load OSM here to retry."); }
+      finally { pending.delete(id); }
+    }
+  }
+  map.on("moveend", fetchTargets);
   let loadedInfo = "";
   function status() {
     const visible = map.getBounds();
@@ -232,7 +359,9 @@
         {signal: AbortSignal.timeout(25000), cache: "no-store"});
       if (response.status === 400) return notify("This area is too dense. Zoom in and load again.");
       if (!response.ok) throw Error();
-      const result = await editingCover(await response.json(), colors, async id => {
+      const raw = await response.json();
+      terrain.ingest(raw.elements);
+      const result = await editingCover(raw, colors, async id => {
         const reply = await fetch("https://api.openstreetmap.org/api/0.6/relation/" + id + "/full.json",
           {signal: AbortSignal.timeout(18000)});
         if (!reply.ok) throw Object.assign(Error("Incomplete OSM relation"), {status: reply.status});
@@ -240,7 +369,7 @@
       }, osmtogeojson, (i, total) => {
         el("load-status").textContent = "Completing OSM boundaries " + i + " of " + total + "…";
       });
-      base = result.base;
+      base = new Map([...targets, ...result.base]);
       const {incomplete} = result;
       bounds = area;
       boundary?.remove();
@@ -320,17 +449,30 @@
   map.on("zoomend", showEditMarkers);
   function render() {
     const { features, stale } = CoverPatch.compose(base, edits, overlay.value);
-    cover.set(features, base, overlay.value);
+    cover.set(features, base, overlay.value, areas);
+    terrain.setMode(overlay.value);
     el("summary").textContent = {
-      osm: "OSM land cover. Load full polygons to edit them locally.",
-      local: "OSM with local survey corrections and your edits applied.",
-      diff: "Survey differences and manual changes. Load OSM to check edits to existing polygons.",
+      osm: "Original OSM cover and terrain. Load polygons to edit cover.",
+      local: "OSM with the changes from " + file.name + ".",
+      diff: "Local changes only. Purple marks source conflicts.",
     }[overlay.value];
     el("edits").replaceChildren();
-    el("download").disabled = !edits.size;
-    el("saved").textContent = unavailable ? "Storage unavailable." : edits.size ?
-      edits.size + (edits.size === 1 ? " change saved" : " changes saved") + " in this browser." :
-      "Draw a polygon or select a loaded OSM area to make an edit.";
+    const list = el("terrain-edits");
+    list.hidden = !terrainEdits.length;
+    list.replaceChildren(element("summary", "Review terrain edits (" + terrainEdits.length + ")"));
+    for (const e of terrainEdits) {
+      const title = (e.version ? "Revised " : "New ") + e.kind;
+      list.append(entry(title, e.reason, () => {
+        overlay.value = "diff";
+        el(e.kind === "cliff" ? "cliffs" : "ridges").checked = true;
+        go(e.at, 17);
+        render();
+      }));
+    }
+    el("download").disabled = !ready;
+    if (!unavailable) el("saved").textContent = ready
+      ? areas.length.toLocaleString() + " area patches · " + edits.size + (edits.size === 1 ? " manual edit" : " manual edits") + " · " + terrainEdits.length + " terrain edits"
+      : "Opening " + file.path + "…";
     for (const change of edits.values()) {
       const {id, after, before, op} = change;
       const pending = op !== "add" && !base.has(id);
@@ -349,14 +491,12 @@
     el("opacity-value").value = el("opacity").value + "%";
     cover.redraw();
   };
-  el("peek").onpointerdown = e => {
-    e.target.setPointerCapture(e.pointerId);
-    cover.hide(true);
-    editMarkers.remove();
-  };
-  el("peek").onlostpointercapture = () => {
-    cover.hide(false);
-    editMarkers.addTo(map);
+  el("show-cover").onchange = () => {
+    map.closePopup();
+    const hidden = !el("show-cover").checked;
+    cover.hide(hidden);
+    if (hidden) editMarkers.remove();
+    else editMarkers.addTo(map);
     pins.eachLayer(pin => pin.bringToFront());
   };
 
@@ -394,7 +534,7 @@
   el("cancel").onclick = cancel;
   document.addEventListener("keydown", event => { if (event.key === "Escape") cancel(); });
   el("back-point").onclick = () => { draft.pop(); drawPreview(); };
-  el("finish").onclick = () => {
+  el("finish").onclick = async () => {
     if (draft.length < 3) return;
     const ring = draft.map(([lat, lng]) => [lng, lat]);
     ring.push(ring[0]);
@@ -404,7 +544,7 @@
     const id = "local/" + crypto.randomUUID();
     const geometry = {type: "Polygon", coordinates: [ring]};
     const at = position(L.latLngBounds(draft).getCenter());
-    if (save(edits, id, {id, op: "add", after: el("new-tag").value, at, geometry})) cancel();
+    if (await save(edits, id, {id, op: "add", after: el("new-tag").value, at, geometry})) cancel();
   };
 
   function openNote(at, note) {
@@ -417,17 +557,18 @@
     input.rows = 3;
     const id = note?.id ?? crypto.randomUUID();
     editor.append(element("strong", "Map note"), input, button("Save note", () => {
-      if (input.value.trim()) save(notes, id, {id, at, text: input.value.trim(), resolved: note?.resolved ?? false});
+      if (input.value.trim()) save(notes, id, {...note, id, at, text: input.value.trim(), resolved: note?.resolved ?? false});
     }));
     if (note) editor.append(button(note.resolved ? "Reopen" : "Resolve", () => save(notes, id, {...note, resolved: !note.resolved})));
     popup().setLatLng(at).setContent(editor).openOn(map);
     input.focus({preventScroll: true});
   }
+  el("show-notes").onchange = showNotes;
   function showNotes() {
     pins.clearLayers();
     el("world-notes").replaceChildren();
     for (const n of notes.values()) {
-      if (!n.resolved) L.circleMarker(n.at, {color: "#fff", fillColor: "#f55353", fillOpacity: 1,
+      if (!n.resolved && el("show-notes").checked) L.circleMarker(n.at, {color: "#fff", fillColor: "#f55353", fillOpacity: 1,
         weight: 2, radius: 7, bubblingMouseEvents: false}).on("click", () => openNote(n.at, n)).addTo(pins);
       el("world-notes").append(entry(n.text, n.resolved ? "Resolved" : "Open", () => {
         go(n.at);
@@ -486,28 +627,49 @@
     panel.append(button("Leave a note", () => openNote(position(latlng))));
     popup().setLatLng(latlng).setContent(panel).openOn(map);
   }
-  function inspectSurvey(feature, latlng) {
-    const {id, properties} = feature;
-    const trace = properties.local_id || id;
+  function inspectArea(feature, latlng) {
     const panel = element("div", "");
     panel.style.display = "contents";
-    panel.append(element("strong", "Latemar · " + text(properties.local_tag || properties.tag)));
-    if (properties.osm_tags) panel.append(element("small", "OSM · " + (properties.osm_tags.join(", ") || "No mapped cover")));
-    const link = element("a", "Review " + trace + " →");
-    link.href = "#survey/" + trace;
-    panel.append(link);
+    panel.append(element("strong", "Local · " + text(feature.after)),
+      element("small", "OSM reference · " + (feature.before.map(([id, tag]) => tag + " · " + id).join(", ") || "No mapped cover")));
+    if (feature.trace) {
+      const link = element("a", "Review " + feature.trace + " →");
+      link.href = "#survey/" + feature.trace;
+      panel.append(link);
+    }
+    panel.append(loadAtButton(latlng), button("Leave a note", () => openNote(position(latlng))));
+    popup().setLatLng(latlng).setContent(panel).openOn(map);
+  }
+  function inspectLandform({f, state}, latlng) {
+    const panel = element("div", "");
+    panel.style.display = "contents";
+    const kind = {cliff: "Cliff", ridge: "Ridge", arete: "Arête", peak: "Peak", saddle: "Saddle"}[f.kind];
+    panel.append(element("strong", f.name || kind));
+    const source = {conflict: "OSM changed · review required", osm: "OSM", original: "Original OSM",
+      added: "New", changed: "Revised", local: "Local"}[state];
+    panel.append(element("small", [source, f.name && kind, f.ele && f.ele + " m"].filter(Boolean).join(" · ")));
+    if (f.reason) panel.append(element("span", f.reason));
+    if (f.version) {
+      const link = element("a", f.id + " · v" + f.version + " ↗");
+      link.href = "https://www.openstreetmap.org/" + f.id;
+      link.target = "_blank";
+      panel.append(link);
+    }
+    panel.append(button("Leave a note", () => openNote(position(latlng))));
     popup().setLatLng(latlng).setContent(panel).openOn(map);
   }
   map.on("click", e => {
     if (draft || placing) return placePoint(e.latlng);
+    const landform = terrain.pick(e.latlng);
+    if (landform) return inspectLandform(landform, e.latlng);
     const feature = cover.pick(e.latlng);
     if (!feature || feature.preview) inspectPoint(feature, e.latlng);
-    else if (feature.survey) inspectSurvey(feature, e.latlng);
+    else if (feature.op === "paint") inspectArea(feature, e.latlng);
     else inspect(feature, e.latlng);
   });
   map.on("mousemove", e => {
     if (draft || placing) return;
-    el("world-map").classList.toggle("can-inspect", Boolean(cover.pick(e.latlng)));
+    el("world-map").classList.toggle("can-inspect", Boolean(terrain.pick(e.latlng) || cover.pick(e.latlng)));
   });
   map.on("contextmenu", e => {
     if (!draft) { cancel(); openNote(position(e.latlng)); }
@@ -519,11 +681,16 @@
     status();
     try { localStorage.setItem(viewKey, JSON.stringify([position(map.getCenter()), map.getZoom()])); } catch {}
   });
-  if (location.hash === "#latemar-map") el("latemar").click();
+  if (location.hash === "#crest") {
+    overlay.value = "diff";
+    el("crest").click();
+  } else if (location.hash === "#latemar-map") go([46.3919, 11.583], 16);
   else if (previous) go(...previous);
-  else el("fit-world").click();
-  background();
+  else go([24, 0], map.getMinZoom());
+  if (!tiles) background();
   L.control.scale({imperial: false}).addTo(map);
   render();
   status();
+  listFiles();
+  openMap(MapStore, false, 3);
 })();

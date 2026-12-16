@@ -2,8 +2,12 @@
 __pycache__/
 *.pyc
 .DS_Store
-data/
+/data/*
+!/data/edits.json
 tiles/*/*/*.png
 tiles/metadata.json
 *.mbtiles*
 *.sqlite*
+
+# Local OSM reference cache
+/latemar/cache/

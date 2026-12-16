@@ -17,7 +17,7 @@ pointNotes = (() => {
 
   function status(message) {
     el("status").textContent = message || (shared
-      ? "Notes save to data/latemar-notes.json"
+      ? "Notes save to " + MapStore.path
       : "Browser only · Download notes to share them.");
   }
 
@@ -48,8 +48,8 @@ pointNotes = (() => {
     try {
       let data;
       if (shared) {
-        const response = await fetch("/api/notes", { cache: "no-store" });
-        if (response.status === 404 && !ready) shared = false;
+        const response = await fetch(MapStore.url("notes"), { cache: "no-store" });
+        if (response.status === 404 && !ready && MapStore.isDefault) shared = false;
         else if (response.ok) data = await response.json();
         else throw new Error();
       }
@@ -148,7 +148,7 @@ pointNotes = (() => {
     input.readOnly = true;
     try {
       if (shared) {
-        const response = await fetch("/api/notes", {
+        const response = await fetch(MapStore.url("notes"), {
           method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(change),
         });
         if (response.status === 409) throw new Error("Note changed elsewhere. Copy your edits and reopen it.");

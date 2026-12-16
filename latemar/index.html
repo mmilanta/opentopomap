@@ -3,32 +3,16 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Land cover · OpenbergMap</title>
+  <title>Land cover &amp; terrain · OpenbergMap</title>
   <link rel="stylesheet" href="vendor/leaflet.css">
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="world.css">
 </head>
 <body>
 <template id="world">
-  <header class="header">
-    <div>
-      <p class="location">OPENBERGMAP</p>
-      <h1>Land cover</h1>
-    </div>
-    <form id="find">
-      <input type="search" id="query" required placeholder="Place or latitude, longitude" aria-label="Place or latitude, longitude" autocomplete="off">
-      <button>Go</button>
-    </form>
-    <a class="export" href="#survey">Review Latemar ↗</a>
-  </header>
   <main>
     <section class="map" aria-label="World map">
       <div id="world-map"></div>
-      <div class="world-actions">
-        <button id="fit-world">World</button>
-        <button id="latemar">Latemar</button>
-        <button id="peek" title="Hold to hide the overlay">Hold to compare</button>
-      </div>
       <div id="drawing" hidden>
         <select id="new-tag" aria-label="New cover"></select>
         <button id="back-point">Undo point</button>
@@ -39,11 +23,34 @@
     </section>
     <aside>
       <div class="sidebar-top">
+        <div id="file-picker">
+          <div class="file-label">
+            <label for="editing-file">Editing file</label>
+            <div>
+              <button id="reload-file" title="Read files and edits again from disk">Reload</button>
+              <button id="copy-link" disabled>Copy link</button>
+            </div>
+          </div>
+          <div class="file-row">
+            <select id="editing-file" disabled></select>
+            <button id="new-file" aria-expanded="false" aria-controls="create-file">+ New</button>
+          </div>
+          <form id="create-file" hidden>
+            <input id="filename" type="text" required maxlength="125" aria-label="New filename" placeholder="Name in data/" autocomplete="off">
+            <button class="primary">Create</button>
+          </form>
+        </div>
+        <form id="find">
+          <input type="search" id="query" required placeholder="Place or latitude, longitude" aria-label="Place or latitude, longitude" autocomplete="off">
+          <button>Go</button>
+        </form>
         <div id="imagery-picker">
           <label for="basemap">Background imagery</label>
           <select id="basemap">
             <option value="auto" id="auto-imagery">Auto · Esri World Imagery</option>
+            <option value="agea">AGEA 2023 · Latemar</option>
             <option value="aerial">Esri World Imagery</option>
+            <option value="relief">Shaded relief · Mapterhorn</option>
             <option value="streets">OpenStreetMap</option>
             <option value="custom">Custom XYZ tiles…</option>
             <option value="blank">No background</option>
@@ -51,12 +58,21 @@
           <form hidden id="xyz"><input aria-label="Tile URL" placeholder="https://…/{z}/{x}/{y}.jpg" type="url" required><button>Set</button></form>
         </div>
         <h2>Overlay</h2>
-        <form id="coverage" aria-label="Land cover overlay">
+        <form id="coverage" aria-label="Map overlay">
           <label><input type="radio" name="overlay" value="osm"><span>OSM</span></label>
           <label><input type="radio" name="overlay" value="local" checked><span>Local</span></label>
           <label><input type="radio" name="overlay" value="diff"><span>Differences</span></label>
         </form>
         <p id="summary" aria-live="polite"></p>
+        <div id="terrain-controls">
+          <label><input type="checkbox" id="show-cover" checked> Land cover</label>
+          <label><input type="checkbox" id="summits" checked> Peaks &amp; passes</label>
+          <label><input type="checkbox" id="ridges" checked> Ridges</label>
+          <label><input type="checkbox" id="cliffs" checked> Cliffs</label>
+          <button id="load-terrain">Load terrain here</button>
+          <button id="crest">Latemar crest</button>
+          <small id="terrain-info" role="status"></small>
+        </div>
         <div class="opacity-control">
           <label for="opacity">Fill opacity</label><output id="opacity-value" for="opacity">36%</output>
           <input id="opacity" type="range" min="0" max="100" value="36">
@@ -66,13 +82,20 @@
           <button id="draw">+ Draw area</button>
         </div>
         <div id="survey-panel" hidden>
-          <label id="survey-toggle"><input type="checkbox" id="survey-enabled" checked> Latemar survey</label>
-          <small id="survey-info" role="status"></small>
+          <a href="#survey">Review Latemar ↗</a>
           <select id="survey-detail" aria-label="Zoom to a survey detail">
             <option value="">Zoom to detail…</option>
+            <option value="4250,5430,16">Latemar basin</option>
             <option value="4460,2880">Latemar Labyrinth</option>
             <option value="1815,6140">Above Absam–Maierl</option>
             <option value="3830,895">Karersee</option>
+            <optgroup label="Survey edges">
+              <option value="-1020,5520,17">Western meadows</option>
+              <option value="3960,-460,17">Reservoir pastures</option>
+              <option value="5893,2703,18">Eastern tree line</option>
+              <option value="6386,3448,18">Eastern rock shelf</option>
+              <option value="1940,7990,17">Southern slopes</option>
+            </optgroup>
           </select>
         </div>
         <small id="preview-info" role="status"></small>
@@ -81,20 +104,22 @@
       </div>
       <section class="changes">
         <div class="line">
-          <h2>Manual edits</h2>
-          <button id="restore">Import</button>
+          <h2>Edits</h2>
+          <button id="restore" title="Import manual edits from a v1 patch">Import v1</button>
           <input type="file" id="import-file" accept=".json" hidden>
-          <button id="download">Export diff</button>
+          <button id="download">Download</button>
         </div>
         <p id="saved"></p>
         <div id="edits"></div>
+        <details id="terrain-edits" hidden></details>
         <div class="line"><h2>Notes</h2><button id="place">+ Place note</button></div>
+        <label><input id="show-notes" type="checkbox" checked> Show open notes</label>
         <p>Right-click anywhere to leave a note.</p>
         <div id="world-notes"></div>
       </section>
     </aside>
   </main>
-  <footer><span id="position"></span><span>Changes stay in this browser. Nothing is uploaded to OSM.</span></footer>
+  <footer><span id="position"></span><span id="file-status" role="status"></span></footer>
 </template>
 <template id="survey">
   <header class="header">
@@ -142,7 +167,8 @@
           <button id="notes-close" aria-label="Close map notes">×</button>
         </div>
         <div id="notes-browser">
-          <p>Right-click anywhere on the map to leave a note.</p>
+          <label><input id="show-notes" type="checkbox" checked> Show open notes</label>
+        <p>Right-click anywhere on the map to leave a note.</p>
           <div class="notes-row">
             <button id="notes-add">+ Place a note</button>
             <select id="notes-filter" aria-label="Note status">
@@ -177,6 +203,27 @@
     </section>
     <aside aria-labelledby="covers-title">
       <div class="sidebar-top">
+        <div id="file-picker">
+          <div class="file-label">
+            <label for="editing-file">Editing file</label>
+            <div>
+              <button id="reload-file" title="Read files and edits again from disk">Reload</button>
+              <button id="copy-link" disabled>Copy link</button>
+            </div>
+          </div>
+          <div class="file-row">
+            <select id="editing-file" disabled></select>
+            <button id="new-file" aria-expanded="false" aria-controls="create-file">+ New</button>
+          </div>
+          <form id="create-file" hidden>
+            <input id="filename" type="text" required maxlength="125" aria-label="New filename" placeholder="Name in data/" autocomplete="off">
+            <button class="primary">Create</button>
+          </form>
+        </div>
+        <form id="find">
+          <input type="search" id="query" required placeholder="Place or latitude, longitude" aria-label="Place or latitude, longitude" autocomplete="off">
+          <button>Go</button>
+        </form>
         <div id="imagery-picker">
           <label for="basemap">Background imagery</label>
           <select id="basemap">
@@ -259,7 +306,8 @@
   if (surveyMode) document.title = "Latemar Group · Land cover";
   const scripts = surveyMode
     ? ["survey-grid", "covers", "traced", "comparison", "differences", "map", "feedback", "review-store", "review", "notes"]
-    : ["vendor/leaflet", "vendor/osmtogeojson", "vendor/vector", "patch", "osm-cover", "feedback", "review-store", "differences", "survey-grid", "cover-layer", "world"];
+    : ["vendor/leaflet", "vendor/osmtogeojson", "vendor/vector", "patch", "osm-cover", "feedback", "review-store", "differences", "survey-grid", "cover-layer", "landforms", "relief", "world"];
+  scripts.unshift("map-store");
   for (const name of scripts) {
     const script = document.createElement("script");
     script.async = false;

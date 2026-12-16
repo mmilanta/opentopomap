@@ -1,7 +1,8 @@
 "use strict";
 
 // Keep source geometry and the original queue memberships stable across corrections.
-const reviewer = (() => {
+let reviewer;
+(async () => {
   const el = id => document.getElementById(id);
   const queue = el("queue");
   const correct = el("correct");
@@ -16,7 +17,27 @@ const reviewer = (() => {
   const drafts = new Map();
   const store = readSurveyReviews(features);
   let {saved, storageOK} = store;
-  const decisions = saved.decisions || {};
+  const shared = location.hostname === "127.0.0.1";
+  const start = el("start-review");
+  start.disabled = true;
+  let decisions = saved.decisions || {};
+  if (shared) {
+    try {
+      const file = await MapStore.read("reviews");
+      const marker = "openberg-reviews-imported/v1";
+      if (MapStore.isDefault && !localStorage.getItem(marker) && Object.keys(decisions).length) {
+        await MapStore.write({migrate: true, reviews: decisions});
+        decisions = await MapStore.read("reviews");
+      } else decisions = file;
+      if (MapStore.isDefault) localStorage.setItem(marker, "1");
+    } catch {
+      el("save-status").textContent = "Could not open reviews. Reload the map.";
+      return;
+    }
+  }
+  start.disabled = false;
+  let written = JSON.stringify(decisions);
+  let writes = Promise.resolve();
   let items = [];
   let previousView;
 
@@ -54,6 +75,21 @@ const reviewer = (() => {
 
   function save(message = "") {
     saved = { decisions, queue: queue.value, id: reviewTarget?.feature.id };
+    if (shared) {
+      const state = JSON.stringify(decisions);
+      if (state === written) return;
+      written = state;
+      const status = el("save-status");
+      status.textContent = "Saving…";
+      writes = writes.then(() => MapStore.write(JSON.parse(state), "reviews"))
+        .then(() => {
+          if (written === state) status.textContent = message + " · Saved in " + MapStore.path;
+        }).catch(error => {
+          written = null;
+          status.textContent = error.message;
+        });
+      return;
+    }
     try {
       store.persist(saved);
       storageOK = true;
@@ -275,5 +311,5 @@ const reviewer = (() => {
     selection = areas.find(a => a.feature.id === requested);
     setMode(true);
   }
-  return { pick };
+  reviewer = { pick };
 })();

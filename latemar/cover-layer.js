@@ -1,6 +1,6 @@
 "use strict";
 
-// Render the generalised OSM preview, full editable polygons and survey on
+// Render the generalised OSM preview, full editable polygons and file edits on
 // one transparent canvas. Clear the underlying fill wherever a more precise
 // source supplies geometry, including holes and local removals.
 function worldCover(map, colors, operations, label) {
@@ -8,19 +8,24 @@ function worldCover(map, colors, operations, label) {
   const canvas = L.DomUtil.create("canvas", "leaflet-zoom-hide", map.getPanes().overlayPane);
   canvas.id = "world-cover";
   const ctx = canvas.getContext("2d");
+  // In Local the OSM strokes must stay independent of fill opacity. Draw
+  // them separately so area edits can replace them along with OSM cover.
+  const borders = document.createElement("canvas").getContext("2d");
+  let merged, areas = [], areaBounds;
   function surveyPoint(x, y) {
     return L.Projection.SphericalMercator.unproject(L.point(
       extent[0] + x * (extent[2] - extent[0]) / imageWidth,
       extent[3] - y * (extent[3] - extent[1]) / imageHeight));
   }
-  const surveyBounds = L.latLngBounds(surveyPoint(0, 0), surveyPoint(imageWidth, imageHeight));
-  const surveyCredit = '<a href="https://creativecommons.org/licenses/by/4.0/">South Tyrol · CC BY 4.0</a>';
+  const studyBounds = L.latLngBounds([[46.333, 11.50], [46.435, 11.64]]);
+  const surveyCredit = '<a href="https://creativecommons.org/licenses/by/4.0/">South Tyrol · CC BY 4.0</a> · <a href="sources.html" target="_blank">Trentino · AGEA · Sources</a>';
   const localColors = {
+    shingle: colors["natural=shingle"],
     forest: "#98d792", scrub: "#48d1ad", grassland: "#ebdd7b", "bare-rock": "#f4a8bd",
     scree: "#f8aa68", water: "#78cff7", stone: "#71e6ed", "bare-ground": "#e3bc96", "mixed-alpine": "#c0b6ef",
   };
   const cache = new WeakMap();
-  let dataset, loading, surveyActive = false;
+  let active = false;
   let live = [], base = new Map(), mode = "local", hits = [], frame;
   const visibleTiles = new Map();
   const server = location.protocol.startsWith("http");
@@ -49,62 +54,24 @@ function worldCover(map, colors, operations, label) {
     return item;
   }
 
-  function script(name) {
-    return new Promise((resolve, reject) => {
-      const node = document.createElement("script");
-      node.onload = resolve;
-      node.onerror = reject;
-      node.src = name + ".js";
-      document.head.append(node);
-    });
-  }
-  async function loadSurvey() {
-    await Promise.all(["covers", "traced", "comparison"].map(script));
-    const local = window.LATEMAR_TRACED;
-    const osm = window.LATEMAR_COVERS;
-    const {saved} = readSurveyReviews(local.features);
-    for (const f of local.features) {
-      const choice = saved.decisions?.[f.id];
-      if (choice) f.properties.tag = choice.tag;
-    }
-    const differences = comparisonLayer(local, osm, window.LATEMAR_COMPARISON);
-    if (!differences) throw Error("Survey geometry mismatch");
-    // The cropped snapshot is a comparison input only. Its boundary cuts
-    // through real polygons and must never replace the worldwide OSM layer.
-    dataset = {local: local.features, diff: differences().features};
-    update();
-  }
-  el("survey-enabled").onchange = update;
   el("survey-detail").onchange = event => {
     if (!event.target.value) return;
-    const [x,y] = event.target.value.split(",").map(Number);
-    map.setView(surveyPoint(x, y), 18, {animate: false});
+    const [x, y, level = 18] = event.target.value.split(",").map(Number);
+    map.setView(surveyPoint(x, y), level, {animate: false});
     event.target.value = "";
   };
 
-  // Automatic imagery follows the survey. Explicit worldwide backgrounds
-  // stay fixed when switching between overlays.
-  const aerial = L.imageOverlay("orthophoto.webp", surveyBounds, {pane: "tilePane", zIndex: 5});
-  const details = surveyTiles.map(([x,y,w,h]) => L.imageOverlay("details/" + x + "-" + y + ".webp",
-    [surveyPoint(x, y), surveyPoint(x + w, y + h)], {pane: "tilePane", zIndex: 6}));
+  // The same aerial layer is used for all three modes, across both provinces.
+  const agea = L.tileLayer("https://geoportale.agea.gov.it/image/rest/services/AgEA/Ortofoto_AgEA_2023/ImageServer/tile/{z}/{y}/{x}", {
+    minZoom: 12, maxNativeZoom: 18, maxZoom: 21, bounds: studyBounds, noWrap: true, zIndex: 4,
+    attribution: '© <a href="https://geoportale.agea.gov.it/">AGEA · 2023</a> · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>',
+  });
   function updateImagery() {
-    const show = surveyActive && el("basemap").value === "auto";
-    el("auto-imagery").textContent = surveyActive ? "Auto · Latemar aerial 2023" : "Auto · Esri World Imagery";
-    if (show && !map.hasLayer(aerial)) {
-      aerial.addTo(map);
-      const clip = window.LATEMAR_FOOTPRINT.coordinates[0].map(([lng, lat]) => {
-        const p = L.Projection.SphericalMercator.project(L.latLng(lat, lng));
-        return (p.x - extent[0]) * 100 / (extent[2] - extent[0]) + "% " +
-          (extent[3] - p.y) * 100 / (extent[3] - extent[1]) + "%";
-      });
-      aerial.getElement().style.clipPath = "polygon(" + clip.join(",") + ")";
-    } else if (!show && map.hasLayer(aerial)) {
-      aerial.remove();
-    }
-    for (const tile of details) {
-      if (show && map.getZoom() >= 17 && tile.getBounds().intersects(map.getBounds())) tile.addTo(map);
-      else tile.remove();
-    }
+    const here = map.getZoom() >= 12 && studyBounds.intersects(map.getBounds());
+    const name = el("basemap").value;
+    el("auto-imagery").textContent = here ? "Auto · AGEA aerial 2023" : "Auto · Esri World Imagery";
+    if (here && (name === "auto" || name === "agea")) agea.addTo(map);
+    else agea.remove();
   }
   el("basemap").addEventListener("change", updateImagery);
 
@@ -121,14 +88,19 @@ function worldCover(map, colors, operations, label) {
         if (!tag && layer === layers.water_polygons) tag = "natural=water";
         if (!tag) continue;
         const path = new Path2D();
+        let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity;
         for (const ring of f.loadGeometry()) {
           ring.forEach(({x, y}, j) => {
+            left = Math.min(left, x);
+            right = Math.max(right, x);
+            top = Math.min(top, y);
+            bottom = Math.max(bottom, y);
             if (j) path.lineTo(x, y);
             else path.moveTo(x, y);
           });
           path.closePath();
         }
-        shapes.push({tag, path, extent: f.extent});
+        shapes.push({tag, path, extent: f.extent, left, right, top, bottom});
       }
     }
     return shapes;
@@ -147,29 +119,15 @@ function worldCover(map, colors, operations, label) {
   }
 
   function update() {
-    const here = map.getZoom() >= 11 && surveyBounds.intersects(map.getBounds());
+    const here = map.getZoom() >= 11 && studyBounds.intersects(map.getBounds());
     el("survey-panel").hidden = !here;
-    el("survey-toggle").hidden = el("survey-info").hidden = mode === "osm";
-    const enabled = mode !== "osm" && here && el("survey-enabled").checked;
-    if (enabled && !dataset && !loading) {
-      el("survey-info").textContent = "Opening local survey…";
-      loading = loadSurvey().catch(() => {
-        el("survey-info").textContent = "Survey unavailable. Check the local map files and retry.";
-        loading = null;
-      });
-    }
-    if (surveyActive !== Boolean(enabled && dataset)) {
-      surveyActive = Boolean(enabled && dataset);
-      if (surveyActive) map.attributionControl.addAttribution(surveyCredit);
+    const enabled = mode !== "osm" && map.getZoom() >= 9 && Boolean(areaBounds?.intersects(map.getBounds()));
+    if (active !== enabled) {
+      active = enabled;
+      if (active) map.attributionControl.addAttribution(surveyCredit);
       else map.attributionControl.removeAttribution(surveyCredit);
     }
     updateImagery();
-    if (!enabled || dataset) {
-      const names = {local: "local polygons including review edits", diff: "differences from the survey OSM snapshot"};
-      el("survey-info").textContent = surveyActive
-        ? dataset[mode].length.toLocaleString() + " " + names[mode] + "."
-        : "Survey hidden. Showing world data only.";
-    }
     const needed = new Set();
     if (server && mode !== "diff" && map.getZoom() >= 9) {
       const z = Math.min(zoom, Math.floor(map.getZoom()));
@@ -192,6 +150,10 @@ function worldCover(map, colors, operations, label) {
     schedule();
   }
   function schedule() {
+    merged = null;
+    redraw();
+  }
+  function redraw() {
     if (!frame) frame = requestAnimationFrame(draw);
   }
   function draw() {
@@ -209,55 +171,179 @@ function worldCover(map, colors, operations, label) {
     const pixels = map.getPixelBounds();
     const viewport = L.bounds(pixels.min.divideBy(scale), pixels.max.divideBy(scale));
     const opacity = el("opacity").value / 100;
+    const surveyWidth = Math.min(1.4, Math.max(.25, scale * .32));
+    let joining = active && mode === "local";
+    if (joining) {
+      borders.canvas.width = canvas.width;
+      borders.canvas.height = canvas.height;
+    }
     function transform(origin, units = 1) {
       const x = origin.x * scale - pixels.min.x, y = origin.y * scale - pixels.min.y;
       const factor = scale * units;
       ctx.setTransform(factor * ratio, 0, 0, factor * ratio, x * ratio, y * ratio);
+      if (joining) borders.setTransform(factor * ratio, 0, 0, factor * ratio, x * ratio, y * ratio);
       return factor;
     }
+    // Retain the visible source paths, grouped by class, for joining edges
+    // against both the tiled preview and the full OSM polygons.
+    const sources = new Map();
+    let tileClip;
     function paint(path, color, factor, width, dashed) {
-      ctx.fillStyle = ctx.strokeStyle = color;
-      ctx.globalAlpha = opacity;
+      if (joining) {
+        if (!sources.has(color)) sources.set(color, []);
+        sources.get(color).push({path, matrix: ctx.getTransform(), tileClip});
+      }
+      ctx.fillStyle = color;
+      ctx.globalAlpha = joining ? 1 : opacity;
       ctx.fill(path, "evenodd");
-      ctx.globalAlpha = .92;
-      ctx.lineWidth = width / factor;
-      ctx.setLineDash(dashed ? [5 / factor, 3 / factor] : []);
-      ctx.stroke(path);
+      const pen = joining ? borders : ctx;
+      pen.strokeStyle = color;
+      pen.globalAlpha = .92;
+      pen.lineWidth = width / factor;
+      pen.setLineDash(dashed ? [5 / factor, 3 / factor] : []);
+      pen.stroke(path);
     }
     function polygon(geometry, style, feature) {
       const item = shape(geometry);
       if (!viewport.intersects(item.box)) return;
       const factor = transform(item.origin);
       if (!style) {
-        ctx.globalCompositeOperation = "destination-out";
-        ctx.globalAlpha = 1;
-        ctx.fill(item.path, "evenodd");
-        ctx.globalCompositeOperation = "source-over";
+        for (const target of joining ? [ctx, borders] : [ctx]) {
+          target.globalCompositeOperation = "destination-out";
+          target.globalAlpha = 1;
+          target.fill(item.path, "evenodd");
+          target.globalCompositeOperation = "source-over";
+        }
         hits.push({item}); // Erased preview areas must not accept clicks.
         return;
       }
       const [name, color] = style;
       legend.set(name, color);
-      const width = feature.survey ? Math.min(1.4, Math.max(.25, scale * .32)) : 1.6;
+      const width = feature.op === "paint" ? surveyWidth : 1.6;
       paint(item.path, color, factor, width, ["remove", "conflict"].includes(feature.op));
       hits.push({item, feature});
     }
 
+    // Faces are disjoint. Collect them by cover, and clip strokes to the
+    // exterior of the compound path so OSM splits never outline a stand twice.
+    function collect() {
+      const groups = new Map(), features = [];
+      for (const f of areas) {
+        const item = shape(f.geometry);
+        if (!viewport.intersects(item.box)) continue;
+        const name = f.after.slice(6);
+        const conflict = f.before.some(([id, tag, version]) => {
+          const source = base.get(id);
+          return source && (tag.split("+")[0] !== source.tag || (version && version !== source.version));
+        });
+        const style = conflict ? operations.conflict : mode === "local" ?
+          [label(f.after), localColors[name]] : !f.before.length ? operations.add : operations.modify;
+        const [title, color] = style;
+        if (!groups.has(color)) groups.set(color, {title, path: new Path2D()});
+        const offset = item.origin.subtract(viewport.min);
+        groups.get(color).path.addPath(item.path, new DOMMatrix().translate(offset.x, offset.y));
+        features.push({item, feature: f});
+      }
+      return {features, groups};
+    }
+    function drawAreas() {
+      merged ??= collect();
+      const {features, groups} = merged;
+      hits.push(...features);
+      const factor = transform(viewport.min);
+      ctx.globalAlpha = 1;
+      borders.globalCompositeOperation = "destination-out";
+      for (const [color, {title, path}] of groups) {
+        legend.set(title, color);
+        ctx.fillStyle = color;
+        ctx.fill(path, "evenodd");
+        if (joining) {
+          borders.globalAlpha = 1;
+          borders.fill(path, "evenodd");
+          borders.lineWidth = 1.8 / factor;
+          borders.stroke(path);
+        }
+      }
+      ctx.save();
+      ctx.resetTransform();
+      ctx.globalCompositeOperation = "destination-in";
+      ctx.globalAlpha = opacity;
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.globalCompositeOperation = "source-over";
+      ctx.globalAlpha = 1;
+      if (joining) ctx.drawImage(borders.canvas, 0, 0);
+      ctx.restore();
+      const local = joining;
+      joining = false;
+      for (const [color, {path}] of groups) {
+        // Stroke outside the combined cover. Where the adjoining OSM class
+        // matches, remove just that span from the outline before compositing.
+        const matching = local && sources.get(color);
+        const pen = matching ? borders : ctx;
+        pen.save();
+        if (matching) {
+          pen.resetTransform();
+          pen.clearRect(0, 0, canvas.width, canvas.height);
+          pen.setTransform(ctx.getTransform());
+          pen.globalCompositeOperation = "source-over";
+        }
+        const outside = new Path2D(path);
+        outside.rect(-1, -1, size.x / factor + 2, size.y / factor + 2);
+        pen.clip(outside, "evenodd");
+        pen.strokeStyle = color;
+        pen.lineWidth = 2 * surveyWidth / factor;
+        pen.lineJoin = "round";
+        pen.globalAlpha = .92;
+        pen.stroke(path);
+        pen.restore();
+        if (!matching) continue;
+        pen.globalCompositeOperation = "destination-out";
+        pen.globalAlpha = 1;
+        for (const source of matching) {
+          pen.save();
+          pen.resetTransform();
+          if (source.tileClip) pen.clip(source.tileClip);
+          pen.setTransform(source.matrix);
+          pen.fill(source.path, "evenodd");
+          pen.restore();
+        }
+        ctx.save();
+        ctx.resetTransform();
+        ctx.globalAlpha = 1;
+        ctx.drawImage(pen.canvas, 0, 0);
+        ctx.restore();
+      }
+    }
+
+    function baseColor(tag) {
+      return joining ? localColors[osmClasses[tag]] || colors[tag] : colors[tag];
+    }
     let pending = 0, failed = 0;
     for (const tile of visibleTiles.values()) {
       if (tile.failed) { failed++; continue; }
       if (!tile.shapes) { pending++; continue; }
-      ctx.save();
+      const targets = joining ? [ctx, borders] : [ctx];
+      for (const target of targets) target.save();
       transform(tile.start);
-      ctx.beginPath();
-      ctx.rect(0, 0, tile.size, tile.size);
-      ctx.clip();
+      if (joining) {
+        const rect = new Path2D();
+        rect.rect(0, 0, tile.size, tile.size);
+        tileClip = new Path2D();
+        tileClip.addPath(rect, ctx.getTransform());
+      }
+      for (const target of targets) {
+        target.beginPath();
+        target.rect(0, 0, tile.size, tile.size);
+        target.clip();
+      }
       for (const {tag, path, extent} of tile.shapes) {
         const factor = transform(tile.start, tile.size / extent);
-        paint(path, colors[tag], factor, .9);
-        legend.set(label(tag), colors[tag]);
+        const color = baseColor(tag);
+        paint(path, color, factor, joining ? Math.min(surveyWidth, .9) : .9);
+        legend.set(label(tag), color);
       }
-      ctx.restore();
+      for (const target of targets) target.restore();
+      tileClip = null;
     }
     el("preview-info").textContent = mode === "diff" ? "" :
       !server ? "Use the local server for the worldwide OSM preview." :
@@ -271,21 +357,21 @@ function worldCover(map, colors, operations, label) {
       for (const f of base.values()) polygon(f.geometry);
     }
     function editable(f) {
-      const style = mode === "diff" || f.op === "conflict" ? operations[f.op] : [label(f.tag), colors[f.tag]];
+      const style = mode === "diff" || f.op === "conflict" ? operations[f.op] : [label(f.tag), baseColor(f.tag)];
       polygon(f.geometry, style, f);
     }
     for (const f of live) if (!f.op) editable(f);
-    if (surveyActive) {
-      if (mode === "local") polygon(window.LATEMAR_FOOTPRINT);
-      for (const f of dataset[mode]) {
-        const tag = f.properties.tag;
-        const style = mode === "diff" ? differenceStyles[tag] :
-          [label(tag), localColors[tag.slice(6)]];
-        polygon(f.geometry, style, {...f, survey: true});
+    if (active) drawAreas();
+    // User edits win over earlier area corrections, including removals.
+    if (mode === "local") {
+      for (const f of base.values()) {
+        if (!live.some(item => item.id === f.id)) polygon(f.geometry);
       }
     }
-    // Explicit user edits take precedence over a bundled survey.
-    for (const f of live) if (f.op) editable(f);
+    for (const f of live) if (f.op) {
+      if (mode === "local") polygon(f.geometry);
+      editable(f);
+    }
     el("legend").replaceChildren();
     for (const [name, color] of legend) {
       const node = document.createElement("span");
@@ -310,23 +396,42 @@ function worldCover(map, colors, operations, label) {
     ctx.resetTransform();
     for (let i = hits.length - 1; i >= 0; i--) {
       const {item, feature} = hits[i];
-      if (contains(item, p)) return feature;
+      if (!contains(item, p)) continue;
+      return feature;
     }
+    if (mode !== "diff") return previewAt(p);
+  }
+  function previewAt(p) {
     // Shortbread has generalised geometry without stable OSM IDs. Pick
     // the visible path in its tile coordinates, respecting clipping and holes.
     for (const {start, size, shapes} of visibleTiles.values()) {
       const x = (p.x - start.x) / size, y = (p.y - start.y) / size;
       if (!shapes || x < 0 || x >= 1 || y < 0 || y >= 1) continue;
       for (let i = shapes.length - 1; i >= 0; i--) {
-        const {path, tag, extent} = shapes[i];
-        if (ctx.isPointInPath(path, x * extent, y * extent, "evenodd")) return {tag, preview: true};
+        const {path, tag, extent, left, top, right, bottom} = shapes[i];
+        const u = x * extent, v = y * extent;
+        if (u < left || v < top || u > right || v > bottom) continue;
+        if (ctx.isPointInPath(path, u, v, "evenodd")) return {tag, preview: true};
       }
     }
   }
   map.on("moveend resize", update);
   return {
-    set(features, source, overlay) { live = features; base = source; mode = overlay; update(); },
+    set(features, source, overlay, patches) {
+      if (areas !== patches) {
+        areas = patches;
+        areaBounds = L.latLngBounds([]);
+        for (const edit of areas) for (const [lon, lat] of edit.geometry.coordinates[0]) {
+          areaBounds.extend([lat, lon]);
+        }
+        if (!areaBounds.isValid()) areaBounds = null;
+      }
+      live = features;
+      base = source;
+      mode = overlay;
+      update();
+    },
     hide(hidden) { canvas.hidden = hidden; },
-    pick, sourcesAt, redraw: schedule,
+    pick, sourcesAt, redraw,
   };
 }

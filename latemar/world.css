@@ -1,28 +1,31 @@
-.world .header { align-items: center; }
 .world main { flex: 1; min-height: 0; }
 .world { height: 100dvh; }
-.world #find, #xyz { display: flex; gap: .4rem; }
-.world #find { width: min(36vw, 400px); }
-.world input[type=search], #xyz input {
+#file-picker { display: grid; gap: .4rem; margin-bottom: .8rem; }
+.file-label, .file-row, #create-file, .world #find, #xyz { display: flex; gap: .4rem; }
+.file-label { align-items: center; justify-content: space-between; color: var(--muted); font-size: .79rem; }
+.file-label button { background: none; border: none; color: var(--accent); font-size: .76rem; padding: .15rem 0; }
+.file-label button:hover { text-decoration: underline; }
+.file-label div { display: flex; gap: .8rem; }
+#editing-file { flex: 1; min-width: 0; background: #111813; text-overflow: ellipsis; }
+#file-status, #saved, #summary { overflow-wrap: anywhere; }
+.world #find { margin-bottom: .85rem; }
+.world input[type=search], #xyz input, #filename {
   flex: 1; min-width: 0; background: #111813; border: 1px solid var(--line);
   padding: .62rem .75rem; font: inherit; font-size: .85rem; border-radius: 6px;
 }
 .world aside { overflow-y: auto; display: block; }
 .world .map { isolation: isolate; }
 #world-map { position: absolute; inset: 0; background: #101b1c; font: inherit; }
-.world-actions, #drawing, #notice {
-  position: absolute; z-index: 1000; display: flex; gap: .3rem; flex-wrap: wrap;
-  left: 3.4rem; right: .7rem; top: .7rem; pointer-events: none;
-}
-.world-actions button, #drawing > * { pointer-events: auto; }
 #drawing, #notice {
+  position: absolute; z-index: 1000; display: flex; gap: .3rem; flex-wrap: wrap;
+  pointer-events: none;
   left: 50%; transform: translateX(-50%); right: auto; width: max-content; max-width: 95%;
   background: #17201afa; padding: .55rem; border-radius: 7px; box-shadow: 0 3px 12px #0005;
   bottom: 2.5rem; top: auto; font-size: .84rem; justify-content: center;
 }
-#notice { top: 4.5rem; bottom: auto; }
-#peek { touch-action: none; user-select: none; }
-#peek:active { color: var(--accent); }
+#drawing > * { pointer-events: auto; }
+#notice { top: .8rem; bottom: auto; }
+#survey-panel a { color: var(--accent); text-decoration: none; }
 .world .actions button { flex-grow: 1; }
 .world .primary { color: #192718; background: var(--accent); font-weight: 600; }
 .world :is(p,small) { font-size: .79rem; color: var(--muted); line-height: 1.42; }
@@ -51,9 +54,8 @@
 #world-map.placing, #world-map.placing canvas { cursor: crosshair; }
 @media (max-width: 720px) {
   .world, .world main { height: auto; display: block; }
-  .world #find { order: 3; width: 100%; }
   .world .map { position: sticky; top: 0; z-index: 2; }
-  .world-actions button, #drawing > * { padding: .47rem; font-size: .73rem; }
+  #drawing > * { padding: .47rem; font-size: .73rem; }
   .world .sidebar-top { padding-top: .7rem; }
   .world .leaflet-control-attribution { max-width: 72vw; }
 }
@@ -65,3 +67,15 @@
 #survey-panel select { width: 100%; }
 #preview-info:not(:empty) { display: block; margin-top: .6rem; }
 .world #world-cover { position: absolute; pointer-events: none; }
+.world #world-terrain { position: absolute; pointer-events: none; }
+#terrain-controls {
+  display: grid; grid-template-columns: 1fr 1fr; gap: .5rem .3rem;
+  padding-block: .5rem .8rem; font-size: .82rem;
+}
+#terrain-controls label { display: flex; align-items: center; gap: .3rem; }
+#terrain-controls input { accent-color: var(--accent); margin: 0; }
+#terrain-controls button { font-size: .76rem; padding-inline: .3rem; }
+#terrain-info { grid-column: 1/-1; }
+#terrain-edits { margin: -1rem 0 1.3rem; font-size: .8rem; }
+#terrain-edits summary { color: var(--accent); cursor: pointer; padding-block: .4rem; }
+.world aside:has(#show-cover:not(:checked)) :is(.opacity-control, #legend, #preview-info) { display: none; }

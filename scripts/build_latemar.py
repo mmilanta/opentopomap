@@ -42,16 +42,19 @@ def polygons(geometry):
             yield from polygons(part)
 
 
-def build(source):
-    footprint = json.loads(FOOTPRINT.read_text())
+def build(source, footprint=None):
+    survey = footprint is None
+    if survey:
+        footprint = json.loads(FOOTPRINT.read_text())
     crop = ogr.CreateGeometryFromJson(json.dumps(footprint))
+    west, east, south, north = (WEST, EAST, SOUTH, NORTH) if survey else crop.GetEnvelope()
     features = []
     with tempfile.TemporaryDirectory() as temp:
         config = Path(temp) / "osmconf.ini"
         config.write_text(OSM_CONFIG)
         dataset = gdal.OpenEx(str(source), gdal.OF_VECTOR, open_options=[f"CONFIG_FILE={config}"])
         layer = dataset.GetLayerByName("multipolygons")
-        layer.SetSpatialFilterRect(WEST, SOUTH, EAST, NORTH)
+        layer.SetSpatialFilterRect(west, south, east, north)
         for feature in layer:
             tags = json.loads(feature.GetField("all_tags") or "{}")
             tag = area_tag(tags)
@@ -76,7 +79,7 @@ def build(source):
             )
             features.append({"type": "Feature", "id": osm_id, "properties": properties, "geometry": geometry})
     features.sort(key=lambda feature: feature["id"])
-    return {"type": "FeatureCollection", "bbox": [WEST, SOUTH, EAST, NORTH], "features": features}, footprint
+    return {"type": "FeatureCollection", "bbox": [west, south, east, north], "features": features}, footprint
 
 
 def main():

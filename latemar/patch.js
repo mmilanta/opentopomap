@@ -83,6 +83,6 @@ const CoverPatch = (() => {
     return changes;
   }
 
-  return { format, edit, compose, conflicts, read };
+  return { format, edit, compose, conflicts, fingerprint, read };
 })();
 if (typeof module !== "undefined") module.exports = CoverPatch;
