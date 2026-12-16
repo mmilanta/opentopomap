@@ -1,0 +1,4 @@
+interface:
+  display_name: "OSM Editing and OsmChange"
+  short_description: "Review map edits, stage JSON, and verify OSC files"
+  default_prompt: "Use $osm-edit-workflow to review local map edits and prepare validated OSC files for offline review."

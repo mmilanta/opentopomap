@@ -2,8 +2,34 @@
 __pycache__/
 *.pyc
 .DS_Store
-/data/*
-!/data/edits.json
+
+# Working patches, survey data and OSM exports stay local.
+/data/
+*.osc
+*.osc.gz
+*.osc.bz2
+*.osm
+*.osm.pbf
+*.osm.xml
+*.osm.json
+*.geojson
+/map/data.js
+/map/contours.js
+/map/hillshade.js
+/debug/surfaces.js
+/latemar/details/
+/latemar/*.webp
+/latemar/*.webp.aux.xml
+/latemar/*.jpg
+/latemar/cover-mask.png
+/latemar/*traces.txt
+/latemar/adjacent.js
+/latemar/comparison.js
+/latemar/covers.js
+/latemar/feedback.js
+/latemar/traced.js
+
+# Generated tiles
 tiles/*/*/*.png
 tiles/metadata.json
 *.mbtiles*

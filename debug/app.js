@@ -1,7 +1,9 @@
 // Texture debugger: draw a polygon on the left, see it painted with every surface style on the right.
 (function () {
   const BOX = 600; // drawing box in logical units; samples in surfaces.js use the same box
-  const surfaces = window.SURFACES || [];
+  const surfaces = window.SURFACES || Object.keys(window.MapStyles.STYLES).map(tag => ({
+    tag, kind: "area", count: 0, samples: [],
+  }));
   const { paint, hasStyle, PAPER } = window.MapStyles;
   const ROCK = "natural=bare_rock";
   const SCREE = "natural=scree";
@@ -270,6 +272,10 @@
   }
 
   const sel = $("sampleTag");
+  if (!window.SURFACES) {
+    sel.disabled = $("sampleNext").disabled = true;
+    $("sampleInfo").textContent = "Showing built-in styles. Run scripts/extract_surfaces.py for local samples.";
+  }
   for (const s of surfaces.filter((s) => s.samples.length)) {
     const o = document.createElement("option");
     o.value = s.tag; o.textContent = `${s.tag} (${s.samples.length})`;

@@ -34,11 +34,14 @@ function mapStore(name) {
     const marker = "openberg-imported/v1";
     let edits, notes, old, latest;
     try {
-      if (localStorage.getItem(marker)) return data;
-      edits = localStorage.getItem(CoverPatch.format);
-      notes = localStorage.getItem("openberg-notes/v1");
-      old = localStorage.getItem("latemar-point-notes-v1");
-      latest = localStorage.getItem("latemar-review-latest");
+      const imported = localStorage.getItem(marker);
+      if (imported && (!window.localAssets.survey || localStorage.getItem("openberg-reviews-imported/v1"))) return data;
+      if (window.localAssets.survey) latest = localStorage.getItem("latemar-review-latest");
+      if (!imported) {
+        edits = localStorage.getItem(CoverPatch.format);
+        notes = localStorage.getItem("openberg-notes/v1");
+        old = localStorage.getItem("latemar-point-notes-v1");
+      }
     } catch { return data; }
     const changes = {
       migrate: true, edits: edits ? [...CoverPatch.read(edits, colors).values()] : [],
@@ -58,7 +61,10 @@ function mapStore(name) {
     }
     const migrate = changes.notes.length || changes.edits.length || changes.reviews;
     if (migrate) await write(changes);
-    try { localStorage.setItem(marker, "1"); localStorage.setItem("openberg-reviews-imported/v1", "1"); } catch {}
+    try {
+      localStorage.setItem(marker, "1");
+      if (window.localAssets.survey) localStorage.setItem("openberg-reviews-imported/v1", "1");
+    } catch {}
     return migrate ? read() : data;
   }
   async function osc() {

@@ -120,7 +120,7 @@ function worldCover(map, colors, operations, label) {
 
   function update() {
     const here = map.getZoom() >= 11 && studyBounds.intersects(map.getBounds());
-    el("survey-panel").hidden = !here;
+    el("survey-panel").hidden = !here || !window.localAssets.survey;
     const enabled = mode !== "osm" && map.getZoom() >= 9 && Boolean(areaBounds?.intersects(map.getBounds()));
     if (active !== enabled) {
       active = enabled;

@@ -7,16 +7,16 @@ the southern tip of the Rosengarten / Catinaccio. The land-cover editor works wo
 
 Run `python3 scripts/latemar_notes.py serve` and open [the world map](http://127.0.0.1:8767/).
 Use **Editing file** in the sidebar to choose a map from `data/`. The default
-is [data/edits.json](data/edits.json). **+ New** creates an empty map without
+is `data/edits.json`. The server creates it on first start if missing. **+ New** creates an empty map without
 overwriting an existing file. **Copy link** copies a local URL such as
 `http://127.0.0.1:8767/?file=edits.json`. It opens that file on the same server.
 Each tab has its own selection. Changing files keeps the view and background.
 **Reload** checks the folder and reads the selected file again after external edits.
 An outdated tab cannot overwrite a newer revision.
 
-Each map contains edits, reviews and note text. Git tracks the original survey
-and the reconciled Latemar map. Newly created maps stay local by default.
-Download them to share them. Nothing is uploaded to OpenStreetMap.
+Each map contains edits, reviews and note text. Keep backups outside the checkout.
+Map files, survey imagery, generated layers and OSC packages are local and ignored by Git.
+Use **Download** to share the selected patch. Nothing is uploaded to OpenStreetMap.
 
 - **OSM** shows the worldwide [Shortbread preview](https://shortbread-tiles.org/schema/1.0/)
   from zoom 9. **Load OSM here** at zoom 16 or closer fetches editable polygons from
@@ -62,47 +62,18 @@ cover, select the area instead of drawing over it.
 status shows how many objects will be exported and how many legacy or
 display-only edits are excluded. The server checks the file revision.
 Reload OSM and verify sources before uploading. Nothing is sent to OSM.
-Use [Differences](http://127.0.0.1:8767/?file=latemar-reconciled.json#changes)
-for the locally generated Latemar review file. It shows changed OSM objects,
-including unchanged portions of modified multipolygons. The original
-`edits.json` retains the detailed survey, including unresolved classes.
-
 The optional `osm.changes` list holds reconciled primitives. `osm.context`
 holds just the unchanged dependencies required to display those primitives.
 Individual edits store their ready-to-export primitives in `objects`. These
 override the matching primitive in the original diff until undone. Older
 survey paint, local masks and v1 imports are still readable.
 
-### Latemar OSC review files
+### OSM editing skill
 
-The [combined OSC](data/latemar-reconciled.osc) and [18 parts](data/latemar-parts/)
-represent the same 107,629 changes. [Download the ZIP](data/latemar-parts.zip)
-for the parts, the JOSM review layer, the resolver and the review notes.
-The smaller [latemar.osc](data/latemar.osc) contains just the terrain and
-selected stones already included in part 1.
-
-**Review only.** The [local replay](data/latemar-preflight.md) found 5,711
-overlapping areas and 275 untagged ways awaiting parent relations after
-part 17. Part 18 is a template that needs the permanent IDs assigned to
-earlier parts. Source permissions and community review remain outstanding.
-
-The one-time Latemar conversion needs a complete node-first OSM XML extract,
-Shapely 2.1+, and the previously checked terrain/stone OSC and manifest.
-Keep the source, outputs and subsequent
-edits in separate files. The split package is a snapshot and needs regenerating
-after edits. Its last part needs the permanent IDs assigned to earlier parts.
-
-```sh
-python3 scripts/reconcile_cover.py /path/to/complete.osm --seed data/latemar.osc --out data/rebuilt
-python3 scripts/split_osc.py split data/rebuilt.osc data/latemar.osc data/rebuilt-parts
-python3 scripts/split_osc.py resolve data/rebuilt-parts data/last-resolved.osc
-```
-
-The final command requires the cover files' XML diffResult responses saved
-in `data/rebuilt-parts/results/` with the same file stems. Splitting preserves
-dependencies and keeps existing land-cover modifications in the last request.
-Earlier parts can temporarily overlap existing areas and contain ways awaiting
-their parent relations. Review the whole change together before any upload.
+Use [`$osm-edit-workflow`](.agents/skills/osm-edit-workflow/SKILL.md) in Codex for manual
+review, editing a JSON patch, preparing OSC files and verifying changesets. Its helpers
+run offline. Keep working files and receipts under `data/`. Start from current OSM IDs
+after publication. Never apply an old export a second time.
 
 ### Terrain review
 
@@ -153,9 +124,16 @@ The world view uses Leaflet, osmtogeojson and the vector tile decoder in
 Place names are sent to [Nominatim](https://operations.osmfoundation.org/policies/nominatim/)
 on submission. Map tiles are requested from the selected provider.
 
+## Optional local Latemar survey
+
+The following legacy workflows require a separately supplied survey under `latemar/`.
+The world editor works without it. The local server enables survey review when it finds
+`orthophoto.webp`, `covers.js`, `traced.js`, `comparison.js` and `feedback.js`. Additional
+imagery, masks and hand traces are needed for the corresponding tools.
+
 ### Updating the hand traces
 
-[Additional outlines](latemar/adjacent-traces.txt) were drawn by eye using AGEA
+Additional outlines in `latemar/adjacent-traces.txt` were drawn by eye using AGEA
 2023, South Tyrol 2023 and Trentino 2015 aerial imagery. Each line gives a cover
 type followed by x,y vertices on a 1538 × 1620 grid spanning 11.50–11.64° E and
 46.333–46.435° N, starting in the northwest. Earlier traces win at overlaps.
@@ -184,7 +162,7 @@ The image must already match the full map extent and projection below. It stays 
 The **Land cover** switch keeps the current view and imagery. Each overlay remembers its
 own filters during the session.
 
-- **OSM** shows the bundled OpenStreetMap land-cover extract.
+- **OSM** shows the local OpenStreetMap land-cover extract.
 - **Local** shows the refined polygons including saved review corrections.
 - **Differences** highlights different cover in orange, gaps in the OSM extract in turquoise
   and conflicting OSM classes in purple. Matching areas stay transparent. Click a highlight
@@ -269,7 +247,7 @@ bounds and full multipolygon member ways. The polygons are a comparison referenc
 and can overlap or leave areas unmapped.
 
 The refined layer combines visual interpretation with image and terrain measurements. The editable
-[`cover-mask.png`](latemar/cover-mask.png) is an indexed land-cover grid aligned to the aerial image
+`cover-mask.png` is an indexed land-cover grid aligned to the aerial image
 at about 1.93 m per cell. Its outlines use brightness, texture, near-infrared vegetation contrast,
 canopy height, slope and visual guides across the shadowed cliffs. The scrub revision uses
 groups of dark crown shadows and local image contrast alongside height and slope. This retains
@@ -281,7 +259,7 @@ sources are South Tyrol's [2023 infrared imagery](https://data.civis.bz.it/datas
 and [© OpenStreetMap contributors](https://www.openstreetmap.org/copyright) (ODbL).
 
 For broad edits, preserve the PNG palette indices (see `COVERS` in the script). For precise edits,
-add polygons to [`traces.txt`](latemar/traces.txt) using full-resolution x,y pixels from the top left.
+add polygons to `traces.txt` using full-resolution x,y pixels from the top left.
 The script simplifies shared boundaries together, applies manual edits, clips to the study boundary
 and checks the resulting coverage. Both layers and their exports focus on land cover. The refined
 layer generalizes the surrounding cover across roads, parking and buildings to keep it continuous.
@@ -303,7 +281,10 @@ geometry dependencies are available. To rebuild only the boundary intersections,
 `python3 scripts/build_latemar_diff.py`. The map disables Differences if the stored vertex
 order no longer matches the source geometry.
 
-## Data
+## Local data for the standalone map and debugger
+
+Generate these layers before opening the standalone map or texture debugger.
+The world editor above does not depend on this build.
 
 ```sh
 scripts/fetch_osm.sh                  # Overpass download -> data/rosengarten_south.osm.json (gitignored)

@@ -1,0 +1,148 @@
+#!/usr/bin/env python3
+"""Offline structural audit of local OSC proposals with unique IDs across parts."""
+import argparse
+import hashlib
+import json
+from collections import Counter, defaultdict
+from decimal import Decimal
+from pathlib import Path
+from xml.etree import ElementTree as ET
+
+KINDS = ("node", "way", "relation")
+
+
+def require(ok, why):
+    if not ok:
+        raise ValueError(why)
+
+
+def identity(obj):
+    k = obj.tag, int(obj.attrib["id"])
+    require(k[0] in KINDS and k[1], f"invalid object {k}")
+    return k
+
+
+def refs(obj):
+    for child in obj:
+        if child.tag == "nd" and obj.tag == "way":
+            yield "node", int(child.attrib["ref"])
+        elif child.tag == "member" and obj.tag == "relation":
+            yield child.attrib["type"], int(child.attrib["ref"])
+        elif child.tag != "tag":
+            raise ValueError(f"unexpected {child.tag} in {identity(obj)}")
+
+
+def snapshot(path):
+    versions, users = {}, defaultdict(set)
+    root = ET.parse(path).getroot()
+    require(root.tag == "osm", "supply pre-edit OSM XML for --base")
+    for obj in root:
+        if obj.tag not in KINDS or obj.get("visible") == "false":
+            continue
+        k = identity(obj)
+        require(k[1] > 0 and k not in versions and "action" not in obj.attrib,
+                f"expected unique, published objects in base at {k}")
+        versions[k] = int(obj.attrib["version"])
+        for r in refs(obj):
+            users[r].add(k)
+    return versions, users
+
+
+def record(action, conditional, obj, max_nodes):
+    k = identity(obj)
+    version = int(obj.get("version", "0"))
+    require((k[1] < 0 and version == 0) if action == "create"
+            else (k[1] > 0 and version > 0), f"{action} ID/version {k}")
+    children = list(refs(obj))
+    tags = obj.findall("tag")
+    require(len({t.attrib["k"] for t in tags}) == len(tags) and
+            all(t.get("k") and t.get("v") is not None for t in tags), f"bad tags {k}")
+    if action != "delete":
+        if k[0] == "node":
+            for axis, bound in (("lat", 90), ("lon", 180)):
+                x = Decimal(obj.attrib[axis])
+                require(x.is_finite() and abs(x) <= bound and x*10**7 == int(x*10**7),
+                        f"coordinate bounds or precision {k}")
+        elif k[0] == "way":
+            require(2 <= len(children) <= max_nodes and
+                    all(x != y for x, y in zip(children, children[1:])), f"way nodes {k}")
+        else:
+            require(children, f"empty relation {k}")
+    return (action, conditional, ET.canonicalize(ET.tostring(obj), strip_text=True)), children
+
+
+def audit(paths, args, limit):
+    seen, removed, outgoing = {}, set(), {}
+    versions, users = snapshot(args.base) if args.base else ({}, defaultdict(set))
+    files = []
+    for path in paths:
+        raw = path.read_bytes()
+        root = ET.fromstring(raw)
+        require(root.tag == "osmChange" and root.get("version") == "0.6",
+                f"expected osmChange 0.6 in {path}")
+        local, counts, deleting = set(), Counter(), set()
+        for section in root:
+            action = section.tag
+            guard = "if-unused" in section.attrib
+            require(action in ("create", "modify", "delete") and
+                    (not guard or action == "delete"), f"bad section in {path}")
+            for obj in section:
+                k = identity(obj)
+                require(k not in seen, f"repeated object {k} in {path}")
+                sig, children = record(action, guard, obj, args.max_way_nodes)
+                if args.base and k[1] > 0:
+                    require(versions.get(k) == int(obj.attrib["version"]),
+                            f"missing or stale base object {k}")
+                if action == "delete":
+                    deleting.add(k)
+                    if k[0] == "node" and not guard:
+                        require(args.allow_required_node_delete, f"unconditional node delete {k}")
+                else:
+                    for r in children:
+                        require(r[0] in KINDS and r[1] and r not in removed and r not in deleting,
+                                f"invalid/deleted reference {r} from {k}")
+                        if r[1] < 0:
+                            require(r in local, f"unresolved or out-of-order placeholder {r} in {k}")
+                        elif args.base:
+                            require(r in versions, f"missing base reference {r} in {k}")
+                        users[r].add(k)
+                    outgoing[k] = set(children)
+                seen[k] = sig
+                local.add(k)
+                counts[action + "_" + k[0]] += 1
+        require(local and (not limit or len(local) <= limit), f"empty or oversized {path} ({len(local)})")
+        removed.update(deleting)
+        for k in deleting:
+            for parent in users[k] - removed:
+                require(parent in outgoing and k not in outgoing[parent],
+                        f"planned deletion {k} still referenced by {parent} after {path}")
+        files.append(dict(file=str(path), count=len(local), actions=counts,
+                          sha256=hashlib.sha256(raw).hexdigest()))
+    return seen, files
+
+
+def main():
+    cli = argparse.ArgumentParser(description=__doc__)
+    cli.add_argument("files", nargs="+", type=Path, help="one proposal or ordered parts")
+    cli.add_argument("--base", type=Path, help="complete pre-edit OSM XML with parents")
+    cli.add_argument("--combined", type=Path, help="compare original OSC with ordered parts")
+    cli.add_argument("--limit", type=int, help="maximum operations per part")
+    cli.add_argument("--max-way-nodes", type=int, default=2000)
+    cli.add_argument("--allow-required-node-delete", action="store_true",
+                     help="permit explicitly reviewed unconditional node deletions")
+    args = cli.parse_args()
+    try:
+        actual, files = audit(args.files, args, args.limit)
+        if args.combined:
+            expected, _ = audit([args.combined], args, None)
+            require(actual.keys() == expected.keys(), "combined and parts cover different object IDs")
+            for k in actual:
+                require(actual[k] == expected[k], f"action, deletion guard or payload changed for {k}")
+        print(json.dumps(dict(objects=len(actual), files=files, compared=bool(args.combined),
+                              base_checked=bool(args.base), live_checked=False, geometry_checked=False), indent=2))
+    except (ValueError, KeyError, ET.ParseError, OSError, ArithmeticError) as error:
+        cli.error(str(error))
+
+
+if __name__ == "__main__":
+    main()

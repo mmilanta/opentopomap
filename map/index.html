@@ -38,6 +38,15 @@
 <script src="hillshade.js"></script>
 <script src="../lib/rock-contours.js"></script>
 <script src="../lib/styles.js"></script>
-<script src="map.js"></script>
+<script>
+  if (window.MAP_DATA) {
+    const script = document.createElement("script");
+    script.src = "map.js";
+    document.body.append(script);
+  } else {
+    document.getElementById("info").textContent =
+      "Build the local map with scripts/fetch_osm.sh and python3 scripts/build_map_data.py, then reload.";
+  }
+</script>
 </body>
 </html>

@@ -10,6 +10,23 @@ from map_store import (FILE, ROOT, Conflict, apply, change_note, create_map, loa
                        map_file, map_files, read, revision, survey_notes, update)
 
 
+def ensure_default():
+    # create_map opens exclusively, including when multiple servers start together.
+    if not FILE.exists():
+        try:
+            create_map(FILE.name)
+        except Conflict:
+            if not FILE.is_file():
+                raise
+
+
+def local_assets():
+    site = ROOT / 'latemar'
+    survey = ('orthophoto.webp', 'covers.js', 'traced.js', 'comparison.js', 'feedback.js')
+    return {'survey': all((site / name).is_file() for name in survey),
+            'terrain': (site / 'cache' / 'landforms.json').is_file()}
+
+
 class MapHandler(SimpleHTTPRequestHandler):
     def end_headers(self):
         self.send_header('Cache-Control', 'no-store')
@@ -38,6 +55,8 @@ class MapHandler(SimpleHTTPRequestHandler):
             return super().do_GET()
         if self.headers.get('Host') != self.server.address:
             return self.send_error(403)
+        if route == '/api/local-assets':
+            return self.reply(local_assets())
         if route == '/api/files':
             return self.reply(list(map_files()))
         if route not in ('/api/notes', '/api/edits', '/api/reviews', '/api/changes.osc'):
@@ -120,6 +139,7 @@ def main():
     parser.add_argument('--edit', action='append', help='ID of an edit addressing this note')
     args = parser.parse_args()
     if args.action == 'serve':
+        ensure_default()
         handler = partial(MapHandler, directory=str(ROOT / 'latemar'))
         with ThreadingHTTPServer(('127.0.0.1', args.port), handler) as server:
             server.address = f'127.0.0.1:{server.server_port}'

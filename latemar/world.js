@@ -710,7 +710,7 @@
     panel.style.display = "contents";
     panel.append(element("strong", "Local · " + text(feature.after)),
       element("small", "OSM reference · " + (feature.before.map(([id, tag]) => tag + " · " + id).join(", ") || "No mapped cover")));
-    if (feature.trace) {
+    if (feature.trace && window.localAssets.survey) {
       const link = element("a", "Review " + feature.trace + " →");
       link.href = "#survey/" + feature.trace;
       panel.append(link);
