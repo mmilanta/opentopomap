@@ -14,8 +14,9 @@ Each tab has its own selection. Changing files keeps the view and background.
 **Reload** checks the folder and reads the selected file again after external edits.
 An outdated tab cannot overwrite a newer revision.
 
-Each map contains edits, reviews and note text. Only `edits.json` is tracked by
-default. Download other files to share them. Nothing is uploaded to OpenStreetMap.
+Each map contains edits, reviews and note text. Git tracks the original survey
+and the reconciled Latemar map. Newly created maps stay local by default.
+Download them to share them. Nothing is uploaded to OpenStreetMap.
 
 - **OSM** shows the worldwide [Shortbread preview](https://shortbread-tiles.org/schema/1.0/)
   from zoom 9. **Load OSM here** at zoom 16 or closer fetches editable polygons from
@@ -41,6 +42,67 @@ adding [AGEA 2023](https://geoportale.agea.gov.it/) around Latemar from zoom 12.
 Use the imagery picker to choose the AGEA mosaic, Esri, OpenStreetMap, custom
 HTTPS XYZ tiles or no background. Imagery stays fixed when switching overlays.
 Use imagery you have permission to trace. See [source credits](latemar/sources.html).
+
+### Editing OSM objects
+
+Open a map file in the sidebar and select **Load OSM here** at zoom 16 or
+closer. Retagging a way saves the way's ordered node references, version and
+tags. Retagging a multipolygon saves its original member IDs and roles. The
+saved object's geometry and unrelated tags stay intact. **Undo** restores the
+previous state. **Remove local cover** is a display mask and does not delete
+an OSM object. An unresolved mask on an already staged area blocks export.
+
+**Draw area** checks for a complete loaded layer and creates a closed way
+with negative IDs on unmapped ground. It rejects crossings, self-intersections,
+touching boundaries and containment in other loaded cover. The API can omit
+areas with no nodes in view, so inspect the surroundings. To change existing
+cover, select the area instead of drawing over it.
+
+**Download OSC** serializes the staged objects for the selected file. The
+status shows how many objects will be exported and how many legacy or
+display-only edits are excluded. The server checks the file revision.
+Reload OSM and verify sources before uploading. Nothing is sent to OSM.
+Use [Differences](http://127.0.0.1:8767/?file=latemar-reconciled.json#changes)
+for the locally generated Latemar review file. It shows changed OSM objects,
+including unchanged portions of modified multipolygons. The original
+`edits.json` retains the detailed survey, including unresolved classes.
+
+The optional `osm.changes` list holds reconciled primitives. `osm.context`
+holds just the unchanged dependencies required to display those primitives.
+Individual edits store their ready-to-export primitives in `objects`. These
+override the matching primitive in the original diff until undone. Older
+survey paint, local masks and v1 imports are still readable.
+
+### Latemar OSC review files
+
+The [combined OSC](data/latemar-reconciled.osc) and [18 parts](data/latemar-parts/)
+represent the same 107,629 changes. [Download the ZIP](data/latemar-parts.zip)
+for the parts, the JOSM review layer, the resolver and the review notes.
+The smaller [latemar.osc](data/latemar.osc) contains just the terrain and
+selected stones already included in part 1.
+
+**Review only.** The [local replay](data/latemar-preflight.md) found 5,711
+overlapping areas and 275 untagged ways awaiting parent relations after
+part 17. Part 18 is a template that needs the permanent IDs assigned to
+earlier parts. Source permissions and community review remain outstanding.
+
+The one-time Latemar conversion needs a complete node-first OSM XML extract,
+Shapely 2.1+, and the previously checked terrain/stone OSC and manifest.
+Keep the source, outputs and subsequent
+edits in separate files. The split package is a snapshot and needs regenerating
+after edits. Its last part needs the permanent IDs assigned to earlier parts.
+
+```sh
+python3 scripts/reconcile_cover.py /path/to/complete.osm --seed data/latemar.osc --out data/rebuilt
+python3 scripts/split_osc.py split data/rebuilt.osc data/latemar.osc data/rebuilt-parts
+python3 scripts/split_osc.py resolve data/rebuilt-parts data/last-resolved.osc
+```
+
+The final command requires the cover files' XML diffResult responses saved
+in `data/rebuilt-parts/results/` with the same file stems. Splitting preserves
+dependencies and keeps existing land-cover modifications in the last request.
+Earlier parts can temporarily overlap existing areas and contain ways awaiting
+their parent relations. Review the whole change together before any upload.
 
 ### Terrain review
 

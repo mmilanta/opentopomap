@@ -58,6 +58,15 @@
 
   const key = CoverPatch.format;
   let edits = new Map(), notes = new Map(), base = new Map();
+  let native = nativeCover(null), staged = new Map(), incompleteArea = false;
+  const sourceFor = id => native.features.get(id) || base.get(id);
+  function editableBase() {
+    if (!native.objects.size) return base;
+    const result = new Map(base);
+    for (const id of base.keys()) if (native.objects.has(id)) result.delete(id);
+    for (const [id, f] of native.features) result.set(id, f);
+    return result;
+  }
   let bounds, boundary, loading = false, unavailable = false;
   let terrainEdits = [], areas = [], saving = false, ready = false;
   const picker = el("editing-file");
@@ -133,7 +142,13 @@
       }
       const data = await next.open(colors);
       const manual = data.edits.filter(e => !["paint", "terrain"].includes(e.op));
-      const nextEdits = CoverPatch.read(serialize(new Map(manual.map(e => [e.id, e]))), colors);
+      const layer = nativeCover(data.osm, colors, osmtogeojson);
+      const nextEdits = CoverPatch.read(serialize(new Map(manual.map(e => [e.id, e]))), colors, layer.features);
+      for (const [id, f] of base) {
+        if (layer.versions.has(id) && layer.versions.get(id) !== f.version) layer.conflicts.add(id);
+      }
+      native = layer;
+      staged = new Map(manual.map(e => [e.id, e.objects?.length || 0]));
       const nextNotes = new Map(data.notes.map(n => [n.id, n]));
       const nextTerrain = data.edits.filter(e => e.op === "terrain");
       terrain.setEdits(nextTerrain);
@@ -183,14 +198,26 @@
     }
     return false;
   }
-  async function commit(store, next) {
+  async function commit(store, next, importing = false) {
     if (!ready || saving || opening) return notify("Wait for the map file to finish loading or saving.");
     saving = true;
     try {
       const changed = [...next.values()].filter(item => item !== store.get(item.id));
       const discard = [...store.keys()].filter(id => !next.has(id));
-      const result = await file.write(store === edits ? {edits: changed, discard} : {notes: changed});
-      if (store === edits) edits = next;
+      const sources = {};
+      for (const item of changed) {
+        if (store !== edits || importing || item.op === "add" || native.features.has(item.id)) continue;
+        const source = base.get(item.id);
+        if (!source?.object || CoverPatch.conflicts(source, item)) throw Error("Refresh OSM before saving.");
+        sources[item.id] = source.object;
+      }
+      const result = await file.write(store === edits ?
+        {edits: changed, discard, sources, native: !importing} : {notes: changed});
+      if (store === edits) {
+        edits = next;
+        for (const id of discard) staged.delete(id);
+        for (const e of changed) staged.set(e.id, result.staged[e.id] || 0);
+      }
       else for (const note of result.notes) notes.set(note.id, note);
       map.closePopup();
       return true;
@@ -215,7 +242,7 @@
       if (!merged.has(id)) merged.set(id, change);
     }
     const count = merged.size - edits.size;
-    if (!count || await commit(edits, merged)) {
+    if (!count || await commit(edits, merged, true)) {
       render();
       notify("Imported " + count + " edits. Kept " + (incoming.size - count) + " existing edits.");
     }
@@ -225,6 +252,18 @@
     link.href = file.url("edits");
     link.download = file.name;
     link.click();
+  };
+  el("osc").onclick = async () => {
+    if (saving || opening || !ready) return notify("Wait for the current file operation.");
+    const current = file;
+    try {
+      const blob = await current.osc();
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(blob);
+      link.download = current.name.replace(/\.json$/, ".osc");
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+    } catch (error) { notify(error.message); }
   };
   let tiles, tileError = false;
   const http = location.protocol.startsWith("http");
@@ -313,18 +352,20 @@
     if (!ready || map.getZoom() < 11) return;
     for (const edit of edits.values()) {
       const {id, op, at} = edit;
-      if (op === "add" || targets.has(id) || base.has(id) || pending.has(id) || !map.getBounds().pad(.25).contains(at)) continue;
+      if (op === "add" || native.features.has(id) || targets.has(id) || base.has(id) || pending.has(id) || !map.getBounds().pad(.25).contains(at)) continue;
       pending.add(id);
       try {
         const reply = await fetch("https://api.openstreetmap.org/api/0.6/" + id + "/full.json",
           {signal: AbortSignal.timeout(18000)});
         if (!reply.ok) throw Error();
-        const feature = osmtogeojson(await reply.json(), {flatProperties: false}).features.find(f => f.id === id);
+        const raw = await reply.json();
+        const object = raw.elements.find(o => o.type + "/" + o.id === id);
+        const feature = osmtogeojson(structuredClone(raw), {flatProperties: false}).features.find(f => f.id === id);
         if (!feature || feature.properties.tainted) throw Error();
         const {tags, meta} = feature.properties;
         const tag = ["natural", "landuse"].map(k => k + "=" + tags[k]).find(t => colors[t]);
         if (!tag) throw Error();
-        targets.set(id, {id, geometry: feature.geometry, tag, version: meta.version});
+        targets.set(id, {id, object, geometry: feature.geometry, tag, version: meta.version});
         if (!base.has(id)) base.set(id, targets.get(id));
         render();
       } catch { notify("Could not verify " + id + ". Load OSM here to retry."); }
@@ -339,7 +380,8 @@
     const inside = bounds?.contains(visible);
     el("load-osm").disabled = loading || !close;
     el("load-osm").textContent = loading ? "Loading…" : inside ? "Refresh OSM" : "Load OSM here";
-    el("draw").disabled = map.getZoom() < 14 || Boolean(draft);
+    el("draw").disabled = !close || loading || Boolean(draft);
+    el("draw").title = close ? "Draw on unmapped ground" : "Zoom to 16 to draw on loaded OSM data";
     el("position").textContent = position(map.getCenter()).map(n => n.toFixed(5)).join(", ") + " · Zoom " + +map.getZoom().toFixed(1);
     el("load-status").textContent = loading ? "Reading OSM for the selected area…" :
       !close ? "Zoom to level 16 to load editable polygons." :
@@ -370,7 +412,11 @@
         el("load-status").textContent = "Completing OSM boundaries " + i + " of " + total + "…";
       });
       base = new Map([...targets, ...result.base]);
+      for (const [id, o] of result.objects) {
+        if (native.versions.has(id) && native.versions.get(id) !== o.version) native.conflicts.add(id);
+      }
       const {incomplete} = result;
+      incompleteArea = Boolean(incomplete);
       bounds = area;
       boundary?.remove();
       boundary = L.rectangle(bounds, {interactive: false, fill: false, color: "#fff", opacity: .8, weight: 2, dashArray: "3 6"}).addTo(map);
@@ -388,17 +434,24 @@
 
   function inspect(feature, latlng) {
     const {id, tag} = feature;
-    const source = base.get(id);
+    if (overlay.value === "osm" && native.objects.has(id)) {
+      overlay.value = "local";
+      render();
+      return notify("This boundary has been edited. Select the local area to update it.");
+    }
+    const source = sourceFor(id);
     const change = edits.get(id);
     const conflict = source && change && CoverPatch.conflicts(source, change);
     const panel = element("div", "");
     panel.style.display = "contents";
-    if (source) {
+    if (source?.native && !source.version) {
+      panel.append(element("strong", "New " + id + " · " + text(source.tag)));
+    } else if (source) {
       const link = element("a", id + " · v" + source.version);
       link.href = "https://www.openstreetmap.org/" + id;
       link.target = "_blank";
       link.rel = "noopener";
-      panel.append(link, element("strong", "OSM · " + source.tag));
+      panel.append(link, element("strong", (source.native ? "Reconciled · " : "OSM · ") + source.tag));
     }
     if (change) panel.append(element("strong", "Local · " + (change.after || "removed")));
     if (conflict) panel.append(element("small", "OSM changed. Check the new shape and save again to apply your edit."));
@@ -425,7 +478,7 @@
   function locate(change) {
     const {id, at, after, before, op} = change;
     go(at);
-    if (op !== "add" && !base.has(id)) return notify("Load OSM here to check the source polygon.");
+    if (op !== "add" && !sourceFor(id)) return notify("Load OSM here to check the source polygon.");
     overlay.value = "diff";
     render();
     inspect({id, tag: after || before}, at);
@@ -435,7 +488,7 @@
     if (overlay.value === "osm") return;
     for (const change of edits.values()) {
       const {op, id, at} = change;
-      const pending = op !== "add" && !base.has(id);
+      const pending = op !== "add" && !sourceFor(id);
       if (map.getZoom() >= 14 && !pending) continue;
       L.circleMarker(at, {
         radius: 6, weight: 2, color: "#16241b", fillOpacity: 1,
@@ -448,8 +501,24 @@
   }
   map.on("zoomend", showEditMarkers);
   function render() {
-    const { features, stale } = CoverPatch.compose(base, edits, overlay.value);
-    cover.set(features, base, overlay.value, areas);
+    const source = overlay.value === "osm" ? base : editableBase();
+    const {features, stale} = CoverPatch.compose(source, edits, overlay.value);
+    for (const [id, change] of edits) {
+      const original = sourceFor(id);
+      if (original && CoverPatch.conflicts(original, change)) stale.add(id);
+    }
+    cover.set(features, source, overlay.value, areas);
+    let count = native.objects.size;
+    for (const [id, n] of staged) if (!native.objects.has(id)) count += n;
+    const legacy = areas.length + (native.objects.size ? 0 : terrainEdits.length) +
+      [...staged.values()].filter(n => !n).length;
+    const conflict = native.conflicts.size || stale.size;
+    const mask = [...edits.values()].some(e => e.op === "remove" && native.objects.has(e.id));
+    el("osc").disabled = !ready || !count || Boolean(conflict) || mask;
+    el("osc-info").textContent = mask ? "Undo local masks on staged objects before exporting." :
+      conflict ? "OSM has changed. Review conflicts before export." :
+      count.toLocaleString() + " OSM objects" + (legacy ? " · " + legacy.toLocaleString() + " local-only edits excluded" : "") +
+      (count > 10000 ? " · Requires multiple changesets" : "");
     terrain.setMode(overlay.value);
     el("summary").textContent = {
       osm: "Original OSM cover and terrain. Load polygons to edit cover.",
@@ -471,11 +540,12 @@
     }
     el("download").disabled = !ready;
     if (!unavailable) el("saved").textContent = ready
-      ? areas.length.toLocaleString() + " area patches · " + edits.size + (edits.size === 1 ? " manual edit" : " manual edits") + " · " + terrainEdits.length + " terrain edits"
+      ? (native.features.size ? native.features.size.toLocaleString() + " OSM areas · " :
+        areas.length.toLocaleString() + " area patches · ") + edits.size + (edits.size === 1 ? " manual edit" : " manual edits") + " · " + terrainEdits.length + " terrain edits"
       : "Opening " + file.path + "…";
     for (const change of edits.values()) {
       const {id, after, before, op} = change;
-      const pending = op !== "add" && !base.has(id);
+      const pending = op !== "add" && !sourceFor(id);
       const detail = stale.has(id) ? "Source changed · review" : pending ? "Locate and load OSM" :
         op === "add" ? "New polygon" : id;
       const title = (before ? text(before) + " → " : "") + (after ? text(after) : "Removed");
@@ -520,7 +590,10 @@
     map.doubleClickZoom.enable();
     status();
   }
-  el("draw").onclick = () => {
+  el("draw").onclick = async () => {
+    if (loading || opening || !ready) return;
+    if ((!bounds?.contains(map.getBounds()) || incompleteArea) && !await loadOsm()) return;
+    if (incompleteArea) return notify("Some OSM boundaries are missing. Zoom in and load again.");
     cancel();
     map.closePopup();
     draft = [];
@@ -541,6 +614,11 @@
     const area = ring.slice(1).reduce((sum, [x,y], i) => sum + (x - ring[i][0]) * (y + ring[i][1]), 0);
     if (Math.abs(area) < 1e-14) return notify("Choose corners that enclose an area.");
     if (area > 0) ring.reverse();
+    if (!bounds?.contains(L.latLngBounds(draft)) || incompleteArea || loading) {
+      return notify("Load complete OSM here at zoom 16 or closer before finishing.");
+    }
+    const check = checkNewRing(ring, [...editableBase().values(), ...areas, ...[...edits.values()].filter(e => e.op === "add")]);
+    if (check) return notify(check);
     const id = "local/" + crypto.randomUUID();
     const geometry = {type: "Polygon", coordinates: [ring]};
     const at = position(L.latLngBounds(draft).getCenter());
@@ -681,7 +759,10 @@
     status();
     try { localStorage.setItem(viewKey, JSON.stringify([position(map.getCenter()), map.getZoom()])); } catch {}
   });
-  if (location.hash === "#crest") {
+  if (location.hash === "#changes") {
+    overlay.value = "diff";
+    go([46.383, 11.575], 14);
+  } else if (location.hash === "#crest") {
     overlay.value = "diff";
     el("crest").click();
   } else if (location.hash === "#latemar-map") go([46.3919, 11.583], 16);

@@ -364,8 +364,9 @@ function worldCover(map, colors, operations, label) {
     if (active) drawAreas();
     // User edits win over earlier area corrections, including removals.
     if (mode === "local") {
+      const visible = new Set(live.map(item => item.id));
       for (const f of base.values()) {
-        if (!live.some(item => item.id === f.id)) polygon(f.geometry);
+        if (!visible.has(f.id)) polygon(f.geometry);
       }
     }
     for (const f of live) if (f.op) {

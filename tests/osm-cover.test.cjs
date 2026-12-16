@@ -51,3 +51,25 @@ test("a failed relation request never exposes the partial shape as editable", as
   assert.equal(base.size, 0);
   assert.equal(incomplete, 1);
 });
+
+test("OSM objects keep original members, tags and references for export", async () => {
+  const {full} = sample({natural:"bare_rock",name:"Rock"});
+  const original = structuredClone(full);
+  const {base} = await editingCover(full, colors, null, convert, () => {});
+  assert.deepEqual(base.get("relation/11").object, original.elements.at(-1));
+  assert.deepEqual(full, original);
+  const graph = {changes:full.elements.slice(-1), context:full.elements.slice(0,-1)};
+  const {features} = editingCover.nativeCover(graph, colors, convert);
+  assert.equal(features.get("relation/11").geometry.coordinates.length, 2);
+  assert.deepEqual(full, original);
+});
+
+test("new cover rejects overlaps, containment and crossings but allows a hole", () => {
+  const box = (a,b) => [[a,a],[a,b],[b,b],[b,a],[a,a]];
+  const areas = [{id:"way/1",geometry:{type:"Polygon",coordinates:[box(1,9),box(3,7)]}}];
+  for (const ring of [box(0,2),box(0,10),box(1.5,2),box(9,12)]) {
+    assert.match(editingCover.checkNewRing(ring, areas), /way\/1/);
+  }
+  assert.equal(editingCover.checkNewRing(box(4,6), areas), undefined);
+  assert.match(editingCover.checkNewRing([[0,0],[1,1],[0,1],[1,0],[0,0]],[]), /itself/);
+});

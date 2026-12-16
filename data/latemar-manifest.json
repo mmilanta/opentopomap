@@ -1,0 +1,349 @@
+{
+  "source_sha256": "c459acc9c50c43381981c8aa809be9bbf35f2fed57ffdac64e8d44f33e108acb",
+  "osc_sha256": "abc7735354ba434dfd2d1c71378a6bb29962eeb8272565d3dbd8901b614032a9",
+  "included": {
+    "way/729973423": [
+      "way",
+      729973423
+    ],
+    "way/1017809317": [
+      "way",
+      1017809317
+    ],
+    "way/1291780983": [
+      "way",
+      1291780983
+    ],
+    "way/729973424": [
+      "way",
+      729973424
+    ],
+    "terrain/feudo-col": [
+      "way",
+      -57
+    ],
+    "way/904806226": [
+      "way",
+      904806226
+    ],
+    "terrain/zan-outer": [
+      "way",
+      -82
+    ],
+    "terrain/zan-ledge": [
+      "way",
+      -89
+    ],
+    "terrain/corno-spine": [
+      "way",
+      -114
+    ],
+    "terrain/corno-west": [
+      "way",
+      -131
+    ],
+    "terrain/corno-east": [
+      "way",
+      -143
+    ],
+    "terrain/forcellone-buttress": [
+      "way",
+      -157
+    ],
+    "terrain/valsorda-spine": [
+      "way",
+      -174
+    ],
+    "terrain/valsorda-east": [
+      "way",
+      -186
+    ],
+    "terrain/valbona-west": [
+      "way",
+      -193
+    ],
+    "terrain/pater-spine": [
+      "way",
+      -212
+    ],
+    "terrain/pater-sw": [
+      "way",
+      -222
+    ],
+    "terrain/pater-ne": [
+      "way",
+      -229
+    ],
+    "terrain/muttergottes": [
+      "way",
+      -238
+    ],
+    "terrain/stuhl-east": [
+      "way",
+      -245
+    ],
+    "terrain/stuhl-nw": [
+      "way",
+      -254
+    ],
+    "terrain/chiesa-east": [
+      "way",
+      -265
+    ],
+    "terrain/chiesa-spine": [
+      "way",
+      -272
+    ],
+    "terrain/cima-pope-signalkopf": [
+      "way",
+      -315
+    ],
+    "review/trace-5812/1": [
+      "node",
+      -316
+    ],
+    "review/trace-5205/1": [
+      "node",
+      -317
+    ],
+    "review/trace-5396/1": [
+      "node",
+      -318
+    ],
+    "review/trace-5269/1": [
+      "node",
+      -319
+    ],
+    "review/trace-5260/1": [
+      "node",
+      -320
+    ],
+    "review/trace-5232/1": [
+      "node",
+      -321
+    ],
+    "review/trace-5633/1": [
+      "node",
+      -322
+    ],
+    "review/trace-5170/1": [
+      "node",
+      -323
+    ],
+    "review/trace-5264/1": [
+      "node",
+      -324
+    ],
+    "review/trace-5281/1": [
+      "node",
+      -325
+    ],
+    "review/trace-5261/1": [
+      "node",
+      -326
+    ],
+    "review/trace-5246/1": [
+      "node",
+      -327
+    ],
+    "review/trace-5369/1": [
+      "node",
+      -328
+    ],
+    "review/trace-5407/1": [
+      "node",
+      -329
+    ],
+    "review/trace-5413/1": [
+      "node",
+      -330
+    ],
+    "review/trace-5203/1": [
+      "node",
+      -331
+    ],
+    "review/trace-5282/1": [
+      "node",
+      -332
+    ],
+    "review/trace-5400/1": [
+      "node",
+      -333
+    ],
+    "review/trace-5253/1": [
+      "node",
+      -334
+    ],
+    "review/trace-5258/1": [
+      "node",
+      -335
+    ],
+    "review/trace-5815/1": [
+      "node",
+      -336
+    ],
+    "review/trace-5813/1": [
+      "node",
+      -337
+    ],
+    "review/trace-5402/1": [
+      "node",
+      -338
+    ],
+    "review/trace-5180/1": [
+      "node",
+      -339
+    ],
+    "review/trace-5701/1": [
+      "node",
+      -340
+    ],
+    "review/trace-5166/1": [
+      "node",
+      -341
+    ],
+    "review/trace-5286/1": [
+      "node",
+      -342
+    ],
+    "review/trace-5204/1": [
+      "node",
+      -343
+    ],
+    "review/trace-5397/1": [
+      "node",
+      -344
+    ],
+    "review/trace-5690/1": [
+      "node",
+      -345
+    ],
+    "review/trace-5169/1": [
+      "node",
+      -346
+    ],
+    "review/trace-5437/1": [
+      "node",
+      -347
+    ],
+    "review/trace-5248/1": [
+      "node",
+      -348
+    ],
+    "review/trace-5263/1": [
+      "node",
+      -349
+    ],
+    "review/trace-5811/1": [
+      "node",
+      -350
+    ],
+    "review/trace-5206/1": [
+      "node",
+      -351
+    ],
+    "review/trace-5404/1": [
+      "node",
+      -352
+    ],
+    "review/trace-5145/1": [
+      "node",
+      -353
+    ],
+    "review/trace-5270/1": [
+      "node",
+      -354
+    ],
+    "review/trace-5227/1": [
+      "node",
+      -355
+    ],
+    "review/trace-5174/1": [
+      "node",
+      -356
+    ],
+    "review/trace-5230/1": [
+      "node",
+      -357
+    ],
+    "review/trace-5187/1": [
+      "node",
+      -358
+    ],
+    "review/trace-5403/1": [
+      "node",
+      -359
+    ],
+    "review/trace-5271/1": [
+      "node",
+      -360
+    ],
+    "review/trace-5254/1": [
+      "node",
+      -361
+    ],
+    "review/trace-5262/1": [
+      "node",
+      -362
+    ],
+    "review/trace-5163/1": [
+      "node",
+      -363
+    ],
+    "review/trace-5275/1": [
+      "node",
+      -364
+    ],
+    "review/trace-5142/1": [
+      "node",
+      -365
+    ],
+    "review/trace-5279/1": [
+      "node",
+      -366
+    ],
+    "review/trace-5704/1": [
+      "node",
+      -367
+    ],
+    "review/trace-5213/1": [
+      "node",
+      -368
+    ],
+    "review/trace-5405/1": [
+      "node",
+      -369
+    ],
+    "review/trace-5434/1": [
+      "node",
+      -370
+    ],
+    "review/trace-5414/1": [
+      "node",
+      -371
+    ],
+    "review/trace-5478/1": [
+      "node",
+      -372
+    ],
+    "review/trace-5662/1": [
+      "node",
+      -373
+    ],
+    "review/trace-5154/1": [
+      "node",
+      -374
+    ],
+    "review/trace-5573/1": [
+      "node",
+      -375
+    ]
+  },
+  "excluded": {
+    "Check for clipped boundaries and confirm cover.": 2221,
+    "Reconcile with existing OSM boundaries and tags.": 7093,
+    "Local class needs field interpretation.": 914,
+    "Check rock identity, footprint and existing objects.": 654,
+    "Multiple separate outer rings, mixed cover. Review individually.": 1
+  }
+}

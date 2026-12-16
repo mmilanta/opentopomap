@@ -40,7 +40,7 @@ class MapHandler(SimpleHTTPRequestHandler):
             return self.send_error(403)
         if route == '/api/files':
             return self.reply(list(map_files()))
-        if route not in ('/api/notes', '/api/edits', '/api/reviews'):
+        if route not in ('/api/notes', '/api/edits', '/api/reviews', '/api/changes.osc'):
             return self.send_error(404)
         try:
             data, raw = load_map(self.selected_file())
@@ -49,6 +49,19 @@ class MapHandler(SimpleHTTPRequestHandler):
             return self.reply({'error': 'Map file not found.'}, 404)
         except (ValueError, OSError):
             return self.reply({'error': 'Cannot open this map file.'}, 400)
+        if route == '/api/changes.osc':
+            from osm_change import serialize
+            if self.headers.get('If-Match') != '"' + token + '"':
+                return self.reply({'error': 'File changed. Reload before exporting.'}, 409)
+            try:
+                payload = serialize(data)
+            except ValueError as error:
+                return self.reply({'error': str(error)}, 400)
+            self.send_response(200)
+            self.send_header('Content-Type', 'application/xml')
+            self.send_header('Content-Length', str(len(payload)))
+            self.end_headers()
+            return self.wfile.write(payload)
         if route == '/api/edits':
             return self.reply(raw, token=token)
         if route == '/api/notes':

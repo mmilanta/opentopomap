@@ -61,7 +61,12 @@ function mapStore(name) {
     try { localStorage.setItem(marker, "1"); localStorage.setItem("openberg-reviews-imported/v1", "1"); } catch {}
     return migrate ? read() : data;
   }
-  return {name, path, isDefault, url, read, write, open};
+  async function osc() {
+    const response = await fetch(url("changes.osc"), {headers: {"If-Match": revision}});
+    if (!response.ok) throw Error((await response.json()).error);
+    return response.blob();
+  }
+  return {name, path, isDefault, url, read, write, open, osc};
 }
 
 const MapStore = mapStore(new URLSearchParams(location.search).get("file") ?? "edits.json");

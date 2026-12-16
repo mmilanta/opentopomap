@@ -83,6 +83,13 @@ def encode(data):
         lines.append('  "' + key + '": [')
         lines.append(',\n'.join('    ' + dump(item) for item in data[key]))
         lines.append('  ],')
+    if 'osm' in data:
+        lines.append('  "osm": {')
+        for key in ('changes', 'context'):
+            lines.append('    "' + key + '": [')
+            lines.append(',\n'.join('      ' + dump(item) for item in data['osm'][key]))
+            lines.append('    ]' + (',' if key == 'changes' else ''))
+        lines.append('  },')
     lines.extend(['  "reviews": ' + dump(data['reviews']), '}', ''])
     return '\n'.join(lines).encode()
 
@@ -162,7 +169,7 @@ def change_note(data, note, *, migrate=False):
     return current
 
 
-def valid_edit(edit):
+def valid_edit(edit, native=False):
     key, op, after = edit['id'], edit['op'], edit['after']
     def tag(s):
         return isinstance(s, str) and re.fullmatch(r'(natural|landuse)=[a-z_]+', s)
@@ -174,8 +181,8 @@ def valid_edit(edit):
         return (re.fullmatch(r'local/[a-f0-9-]{36}', key) and tag(after)
                 and geom['type'] == 'Polygon' and len(rings) == 1 and len(rings[0]) >= 4
                 and rings[0][0] == rings[0][-1] and all(point(p, False) for p in rings[0]))
-    return (re.fullmatch(r'(way|relation)/[1-9]\d*', key)
-            and type(edit['version']) is int and edit['version'] > 0
+    return (re.fullmatch(r'(way|relation)/-?[1-9]\d*', key)
+            and type(edit['version']) is int and ((native and edit['version'] == 0) if '/-' in key else edit['version'] > 0)
             and re.fullmatch('[0-9a-f]{1,8}', edit['shape']) and tag(edit['before'])
             and edit['before'] != after and 'geometry' not in edit
             and ((op == 'remove' and after is None) or (op == 'modify' and tag(after))))
@@ -188,14 +195,24 @@ def apply(data, request):
         if migrate or records[key]['op'] in ('paint', 'terrain'):
             raise ValueError('Invalid discard')
         del records[key]
+    from osm_change import stage
+    staged = {}
     for edit in request.get('edits', []):
-        if records.get(edit['id'], {}).get('op') in ('paint', 'terrain') or not valid_edit(edit):
+        edit.pop('objects', None)
+        native = not migrate and request.get('native') is True
+        if records.get(edit['id'], {}).get('op') in ('paint', 'terrain') or not valid_edit(edit, native):
             raise ValueError('Invalid cover change')
+        if native:
+            data['edits'] = list(records.values())
+            stage(data, edit, request.get('sources', {}).get(edit['id']))
+            staged[edit['id']] = len(edit.get('objects', []))
         if not migrate or edit['id'] not in records:
             records[edit['id']] = edit
     data['edits'] = list(records.values())
     notes = [change_note(data, note, migrate=migrate) for note in request.get('notes', [])]
+    if 'reviews' in request and 'osm' in data:
+        raise ValueError('Survey review belongs to the legacy file')
     if 'reviews' in request:
         from survey_patch import update_reviews
         update_reviews(data, request['reviews'], migrate)
-    return {'notes': notes}
+    return {'notes': notes, 'staged': staged}

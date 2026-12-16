@@ -79,3 +79,4 @@
 #terrain-edits { margin: -1rem 0 1.3rem; font-size: .8rem; }
 #terrain-edits summary { color: var(--accent); cursor: pointer; padding-block: .4rem; }
 .world aside:has(#show-cover:not(:checked)) :is(.opacity-control, #legend, #preview-info) { display: none; }
+#osc-info { display: block; margin: .4rem 0 .9rem; }
