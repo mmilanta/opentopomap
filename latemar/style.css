@@ -36,9 +36,9 @@ main {
   border-block: 1px solid var(--line);
 }
 .map { position: relative; overflow: hidden; background: #121914; min-width: 0; }
-canvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%; cursor: grab; touch-action: none; }
-canvas:active { cursor: grabbing; }
-canvas:focus-visible { outline-offset: -3px; }
+#map { position: absolute; inset: 0; display: block; width: 100%; height: 100%; cursor: grab; touch-action: none; }
+#map:active { cursor: grabbing; }
+#map:focus-visible { outline-offset: -3px; }
 .map-controls { position: absolute; top: 1rem; left: 1rem; display: grid; gap: .24rem; }
 .map-controls button { width: 2.6rem; height: 2.5rem; padding: 0; }
 .map-controls button:not(:last-child) { font-size: 1.4rem; }
@@ -68,9 +68,28 @@ canvas:focus-visible { outline-offset: -3px; }
 .map-error { top: 50%; left: 50%; transform: translate(-50%, -50%); }
 aside { display: flex; flex-direction: column; min-height: 0; background: var(--panel); border-left: 1px solid var(--line); }
 .sidebar-top { padding: 1.2rem 1.15rem .9rem; border-bottom: 1px solid var(--line); }
-#summary { margin: .35rem 0 1.15rem; color: var(--muted); font-size: .82rem; }
-.basemap { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: .7rem; margin-bottom: .9rem; font-size: .8rem; }
-.basemap select { min-width: 0; }
+#summary { margin: .6rem 0 1.1rem; color: var(--muted); font-size: .8rem; }
+#imagery-picker { display: grid; gap: .42rem; min-width: 0; }
+.sidebar-top #imagery-picker { margin-bottom: 1.1rem; }
+#workbench #imagery-picker { padding: .75rem 1.15rem; border-bottom: 1px solid var(--line); }
+#imagery-picker label { font-size: .78rem; color: var(--muted); }
+#imagery-picker select { width: 100%; min-width: 0; background: #17201a; text-overflow: ellipsis; }
+#custom-extent, #diff-hint, #diff-error { color: var(--muted); font-size: .77rem; line-height: 1.45; }
+#diff-hint { margin: -.55rem 0 .9rem; }
+#diff-error { color: #f2cf95; }
+#coverage {
+  display: flex; gap: 2px; margin-top: .7rem; padding: 3px;
+  background: #111813; border: 1px solid var(--line); border-radius: 8px;
+}
+#coverage label { flex: 1 auto; position: relative; cursor: pointer; }
+#coverage input { position: absolute; opacity: 0; inset: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; }
+#coverage span { display: block; padding: .48rem .4rem; text-align: center; font-size: .83rem; border-radius: 5px; color: var(--muted); }
+#coverage label:hover span { color: white; }
+#coverage :checked + span { color: var(--accent); background: #354932; font-weight: 600; }
+#coverage :focus-visible + span { outline: 2px solid var(--accent); }
+#coverage :disabled + span { opacity: .4; }
+#coverage :disabled { cursor: default; }
+aside:has(#diff-hint:not([hidden])) .layer code { font: .73rem/1.35 system-ui, sans-serif; }
 .review-toggle { display: flex; align-items: center; gap: .45rem; margin: -.25rem 0 .9rem; font-size: .77rem; color: var(--muted); }
 .review-toggle input { margin: 0; }
 .opacity-control { display: grid; grid-template-columns: 1fr auto; gap: .28rem; font-size: .8rem; }
@@ -148,4 +167,42 @@ kbd { font: .67rem ui-monospace, monospace; padding: .08rem .28rem; margin-left:
   #workbench .queue .line:first-child { grid-area: 1/2; }
   #workbench .queue .line:nth-of-type(2), #progress { grid-column: span 2; }
   #queue, #progress { margin: 0; }
+}
+
+/* Point notes stay on the map in both Explore and Review. */
+#notes-toggle, #notes-place, #point-notes {
+  position: absolute; right: 1rem; bottom: 1rem; background: #17201afa;
+  box-shadow: 0 3px 14px #0004; border: 1px solid var(--line); border-radius: 6px;
+}
+#notes-toggle { display: flex; gap: .5rem; align-items: center; }
+#notes-count {
+  background: #f9a28c; color: #382118; padding: .1rem .34rem; border-radius: 1rem;
+  min-width: 1.25rem; font-size: .73rem;
+}
+#notes-toggle:hover, #notes-toggle[aria-expanded=true] { border-color: var(--accent); }
+#point-notes {
+  z-index: 2; bottom: 4rem; width: min(18rem, 100% - 2rem); max-height: calc(100% - 5rem);
+  height: max-content; overflow: auto; padding: .85rem; font-size: .82rem;
+}
+#point-notes:has(#notes-browser[hidden]) { bottom: auto; right: auto; max-height: calc(100% - 1rem); }
+.notes-row { display: flex; align-items: center; justify-content: space-between; gap: .4rem; }
+#notes-title { font-size: .96rem; }
+#notes-close { padding: .05rem .35rem; font-size: 1.2rem; border: none; background: none; }
+#point-notes p, #notes-list { color: var(--muted); font-size: .76rem; line-height: 1.4; margin: .6rem 0; }
+#notes-list { display: grid; gap: .35rem; max-height: 24dvh; overflow: auto; }
+#notes-list button { text-align: left; white-space: pre-wrap; overflow-wrap: anywhere; }
+#notes-text {
+  width: 100%; font: inherit; resize: vertical; border: 1px solid #576c5a; background: #111813;
+  padding: .5rem; border-radius: 4px; margin-bottom: .5rem; line-height: 1.4;
+}
+#notes-save { margin-left: auto; }
+#notes-save, #notes-add { background: var(--accent); color: #192718; font-weight: 650; }
+#point-notes #notes-status { font-size: .7rem; margin: .7rem 0 0; overflow-wrap: anywhere; }
+#notes-place { z-index: 1; padding: .4rem; font-size: .8rem; }
+#notes-place button { margin-left: .4rem; }
+#map.placing { cursor: crosshair; }
+@media (max-width: 720px) {
+  #point-notes { padding: .6rem; }
+  #point-notes p, #point-notes #notes-status { margin: .3rem 0; }
+  #notes-text { height: 4rem; font-size: 1rem; margin: 0; }
 }

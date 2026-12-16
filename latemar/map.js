@@ -4,7 +4,8 @@ const canvas = document.querySelector("#map");
 const context = canvas.getContext("2d");
 const image = document.querySelector("#imagery");
 const basemap = document.querySelector("#basemap");
-const coverage = document.querySelector("#coverage");
+const overlayPicker = document.querySelector("#coverage");
+const coverage = overlayPicker.elements.namedItem("overlay");
 const review = document.querySelector("#review");
 const compare = document.querySelector("#compare");
 const locationPicker = document.querySelector("#location");
@@ -15,9 +16,8 @@ const noLayers = document.querySelector("#none");
 const summary = document.querySelector("#summary");
 const layers = document.querySelector("#layers");
 const sources = { traced: window.LATEMAR_TRACED, osm: window.LATEMAR_COVERS };
-const imageWidth = 7960;
-const imageHeight = 7731;
-const extent = [1283179.7703740646, 5836615.465848792, 1294311.7194533919, 5847427.445904016];
+const differences = comparisonLayer(sources.traced, sources.osm, window.LATEMAR_COMPARISON);
+const hiddenLayers = { traced: new Set(), osm: new Set(), diff: new Set() };
 const radius = 6378137;
 const radians = Math.PI / 180;
 const hitContext = document.createElement("canvas").getContext("2d");
@@ -30,8 +30,10 @@ const detailCentres = [
   [999, 5907], [1851, 6222], [747, 6508], [4727, 2790], [980, 6441],
   [1064, 6448], [4446, 2857],
 ];
+const detailTiles = surveyTiles.map(([x, y, w, h]) => ({ x, y, w, h, tile: new Image() }));
 
 const styles = {
+  ...differenceStyles,
   "cover=forest": ["Forest", "#98d792"],
   "cover=scrub": ["Scrub", "#69d8af"],
   "cover=grassland": ["Grassland and meadow", "#ebdd7b"],
@@ -74,6 +76,7 @@ let exportUrl;
 let comparing = false;
 let reviewing = false;
 let reviewTarget;
+let pointNotes;
 
 function imagePoint([lon, lat]) {
   const east = radius * lon * radians;
@@ -121,11 +124,14 @@ function makeGroup(tag) {
   const [label, color] = styles[base] ?? [fallbackLabel, colors[groups.size % colors.length]];
   return {
     label: leaf ? `${label} (${leafLabels[leaf] ?? leaf})` : label,
-    color, count: 0, checkbox: null,
+    color, count: 0, area: 0, checkbox: null,
   };
 }
 
-function loadAreas(data) {
+function loadAreas() {
+  const diff = coverage.value === "diff";
+  if (diff) sources.diff = differences();
+  const data = sources[coverage.value];
   showFeature(null);
   groups.clear();
   layers.replaceChildren();
@@ -134,7 +140,9 @@ function loadAreas(data) {
     if (!groups.has(tag)) groups.set(tag, makeGroup(tag));
     const group = groups.get(tag);
     group.count++;
-    return { feature, group, ...pathFor(feature.geometry) };
+    const outline = pathFor(feature.geometry);
+    group.area += outline.area;
+    return { feature, group, ...outline };
   }).sort((a, b) => b.area - a.area);
 
   const entries = [...groups].sort(([tagA, a], [tagB, b]) => {
@@ -151,13 +159,15 @@ function loadAreas(data) {
     row.style.setProperty("--swatch", group.color);
     row.innerHTML = '<input type="checkbox" checked><span class="swatch" aria-hidden="true"></span><span><strong></strong><code></code></span><span class="count"></span>';
     group.checkbox = row.querySelector("input");
+    group.checkbox.checked = !hiddenLayers[coverage.value].has(tag);
     row.querySelector("strong").textContent = group.label;
-    row.querySelector("code").textContent = tag;
-    row.querySelector(".count").textContent = group.count;
+    row.querySelector("code").textContent = diff ? differenceStyles[tag][2] : tag;
+    row.querySelector(".count").textContent = diff ? areaLabel(group.area) : group.count.toLocaleString();
     group.checkbox.addEventListener("change", updateLayers);
     layers.append(row);
   }
 
+  document.querySelector("#diff-hint").hidden = !diff;
   document.querySelector("#review-control").hidden = coverage.value !== "traced";
   document.querySelector("#terrain-credit").hidden = coverage.value === "osm";
   updateLayers();
@@ -173,17 +183,30 @@ function prepareDownload(link, data, filename) {
 const exportLink = document.querySelector("#export");
 exportLink.href = "#";
 exportLink.addEventListener("click", () => {
-  prepareDownload(exportLink, sources[coverage.value],
-    coverage.value === "osm" ? "latemar-osm-covers.geojson" : "latemar-traced-covers.geojson");
+  const filename = coverage.value === "diff" ? "latemar-differences" : "latemar-" + coverage.value + "-covers";
+  prepareDownload(exportLink, sources[coverage.value], filename + ".geojson");
 });
+
+// pathFor returns twice the polygon area in base image pixels.
+function areaLabel(area) {
+  const ha = area * .965 ** 2 / 20000;
+  return ha >= 100 ? (ha / 100).toFixed(2) + " km²" : ha.toFixed(1) + " ha";
+}
 
 function updateLayers() {
   let visible = 0;
-  for (const group of groups.values()) {
-    if (group.checkbox.checked) visible += group.count;
+  let area = 0;
+  const hidden = hiddenLayers[coverage.value];
+  for (const [tag, group] of groups) {
+    if (group.checkbox.checked) {
+      hidden.delete(tag);
+      visible += group.count;
+      area += group.area;
+    } else hidden.add(tag);
   }
-  const source = coverage.value === "osm" ? "OpenStreetMap" : "refined";
-  summary.textContent = `${visible.toLocaleString()} of ${areas.length.toLocaleString()} ${source} areas`;
+  const source = coverage.value === "osm" ? "OpenStreetMap" : "local";
+  summary.textContent = coverage.value === "diff" ? "≈ " + areaLabel(area) + " highlighted" :
+    visible.toLocaleString() + " of " + areas.length.toLocaleString() + " " + source + " areas";
   allLayers.disabled = visible === areas.length;
   noLayers.disabled = visible === 0;
   if (selection && !selection.group.checkbox.checked) showFeature(null);
@@ -200,19 +223,38 @@ function showFeature(area, x, y) {
   document.querySelector("#feature-type").textContent = group.label;
   document.querySelector("#feature-tag").textContent = feature.properties.tag;
   const source = document.querySelector("#feature-source");
-  document.querySelector("#review-one").hidden = coverage.value !== "traced";
+  const reviewButton = document.querySelector("#review-one");
+  reviewButton.hidden = coverage.value === "osm";
+  reviewButton.textContent = coverage.value === "diff" ? "Review local polygon →" : "Review this polygon →";
+  if (coverage.value === "diff") {
+    const { osm_tags, osm_ids, local_tag } = feature.properties;
+    const from = osm_tags.map(tag => makeGroup(tag).label).join(" / ") || "Unmapped";
+    document.querySelector("#feature-type").textContent = from + " → " + makeGroup(local_tag).label;
+    document.querySelector("#feature-tag").textContent = "Local · " + local_tag;
+    source.replaceChildren("OSM · ");
+    if (!osm_ids.length) source.append("No cover in this extract");
+    osm_ids.forEach((id, i) => {
+      if (i) source.append(" / ");
+      source.append(osmLink(id, osm_tags[i]));
+    });
+    return;
+  }
   if (coverage.value === "traced") {
     const status = feature.properties.review_status || (feature.properties.review ? "Needs review" : "");
     source.textContent = "Refined land cover" + (status ? " · " + status : "");
     return;
   }
   const name = feature.properties.tags.name;
+  source.replaceChildren(name ? name + " · " : "", osmLink(feature.id, "OpenStreetMap"));
+}
+
+function osmLink(id, label) {
   const link = document.createElement("a");
-  link.href = `https://www.openstreetmap.org/${feature.id}`;
+  link.href = "https://www.openstreetmap.org/" + id;
   link.target = "_blank";
   link.rel = "noopener";
-  link.textContent = "OpenStreetMap";
-  source.replaceChildren(name ? name + " · " : "", link);
+  link.textContent = label;
+  return link;
 }
 
 function placeFeature(x, y) {
@@ -256,6 +298,15 @@ function draw() {
             Math.abs(y - centerY) > height / (2 * scale) + 80) return;
         context.drawImage(details, i % 5 * 800, Math.floor(i / 5) * 800, 800, 800, x - 80, y - 80, 160, 160);
       });
+    }
+    for (const { x, y, w, h, tile } of detailTiles) {
+      if (x * scale + left > width || (x + w) * scale + left < 0 ||
+          y * scale + top > height || (y + h) * scale + top < 0) continue;
+      if (!tile.src) {
+        tile.onload = requestRender;
+        tile.src = `details/${x}-${y}.webp`;
+      }
+      if (tile.complete && tile.naturalWidth) context.drawImage(tile, x, y, w, h);
     }
   }
   const visible = comparing || reviewing ? [] : areas.filter(a => a.group.checkbox.checked &&
@@ -312,6 +363,7 @@ function draw() {
     placeFeature(selection.x * scale + left, selection.y * scale + top);
   }
   context.restore();
+  pointNotes?.draw(scale, left, top);
 
   const north = extent[3] - centerY * (extent[3] - extent[1]) / imageHeight;
   const latitude = 2 * Math.atan(Math.exp(north / radius)) - Math.PI / 2;
@@ -427,6 +479,7 @@ canvas.addEventListener("pointerup", event => {
   const { scale, left, top } = view();
   const x = (event.offsetX - left) / scale;
   const y = (event.offsetY - top) / scale;
+  if (pointNotes?.pick(x, y, scale)) return;
   const area = areas.findLast(item => (reviewing || item.group.checkbox.checked)
     && x >= item.x0 && x <= item.x1 && y >= item.y0 && y <= item.y1
     && hitContext.isPointInPath(item.path, x, y, "evenodd"));
@@ -463,19 +516,57 @@ function showError(message) {
 image.addEventListener("load", requestRender);
 image.addEventListener("error", () => showError("The selected image could not be loaded."));
 if (image.complete && !image.naturalWidth) showError("The selected image could not be loaded.");
-basemap.addEventListener("change", () => {
-  const satellite = basemap.value === "satellite";
-  image.src = satellite ? "satellite.jpg" : "orthophoto.webp";
+const imageryFiles = { orthophoto: "orthophoto.webp", infrared: "infrared.webp", satellite: "satellite.jpg" };
+const filePicker = document.querySelector("#imagery-file");
+let background = "orthophoto";
+
+function setBackground(value) {
+  background = basemap.value = value;
+  image.src = imageryFiles[value];
   document.querySelector("#map-error").hidden = true;
-  document.querySelector("#orthophoto-credit").hidden = satellite;
-  document.querySelector("#satellite-credit").hidden = !satellite;
+  for (const name of ["orthophoto", "infrared", "satellite"]) {
+    document.getElementById(name + "-credit").hidden = name !== value;
+  }
+  document.querySelector("#custom-extent").hidden = value !== "custom";
   requestRender();
+}
+
+basemap.addEventListener("change", () => {
+  if (basemap.value !== "browse") return setBackground(basemap.value);
+  basemap.value = background;
+  filePicker.click();
 });
-for (const option of coverage.options) option.disabled = !sources[option.value];
-if (!sources[coverage.value]) coverage.value = sources.osm ? "osm" : "traced";
-coverage.addEventListener("change", () => loadAreas(sources[coverage.value]));
+filePicker.addEventListener("change", async () => {
+  const file = filePicker.files[0];
+  if (!file) return;
+  filePicker.value = "";
+  const preview = new Image();
+  preview.src = URL.createObjectURL(file);
+  try {
+    await preview.decode();
+  } catch {
+    URL.revokeObjectURL(preview.src);
+    showError("Could not read that image. Choose a JPEG, PNG or WebP.");
+    return;
+  }
+  if (imageryFiles.custom) URL.revokeObjectURL(imageryFiles.custom);
+  imageryFiles.custom = preview.src;
+  const option = basemap.querySelector('[value="custom"]');
+  option.textContent = file.name;
+  option.hidden = false;
+  setBackground("custom");
+});
+
+for (const option of coverage) {
+  option.disabled = option.value === "diff" ? !differences : !sources[option.value];
+}
+document.querySelector("#diff-error").hidden = Boolean(differences);
+if (!coverage.value || overlayPicker.querySelector(":checked")?.disabled) {
+  coverage.value = sources.traced ? "traced" : "osm";
+}
+overlayPicker.addEventListener("change", loadAreas);
 review.addEventListener("change", requestRender);
-if (sources[coverage.value]) loadAreas(sources[coverage.value]);
+if (sources[coverage.value] || coverage.value === "diff") loadAreas();
 else {
   summary.textContent = "Land-cover areas could not be loaded.";
   allLayers.disabled = noLayers.disabled = true;

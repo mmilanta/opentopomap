@@ -99,3 +99,10 @@ def main():
 
 if __name__ == "__main__":
     main()
+    if (ROOT / "latemar" / "traced.js").exists():
+        try:
+            from build_latemar_diff import build_comparison
+        except ImportError:
+            print("Run scripts/build_latemar_diff.py with NumPy and Shapely 2.1+ to update Differences.")
+        else:
+            build_comparison()

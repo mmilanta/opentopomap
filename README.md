@@ -1,17 +1,107 @@
 # OpenbergMap
 
-A beautiful topographic map built from OpenStreetMap data. Study area for now: the southern
-tip of the Rosengarten / Catinaccio (Rotwand / Roda di Vaèl, Karerpass, Kölner Hütte, Malga Vael).
+OpenStreetMap topographic mapping and land-cover review. The topographic study area is
+the southern tip of the Rosengarten / Catinaccio. The land-cover editor works worldwide.
+
+## World land-cover editor
+
+Run `python3 scripts/latemar_notes.py serve` and open [the world map](http://127.0.0.1:8767/).
+Search by name or enter `latitude, longitude`. **World** fits the overview and
+[Latemar](http://127.0.0.1:8767/#latemar-map) jumps to the mountains. **Auto** uses
+Esri World Imagery worldwide and adds the South Tyrol aerial survey and close-ups
+only when viewing the Latemar survey in **Local** or **Differences**. Choose Esri
+World Imagery explicitly to keep the same imagery across overlays.
+Other choices include OpenStreetMap, a custom HTTPS XYZ tile URL and a blank
+canvas. Use imagery you have permission to trace. When opening the HTML directly, name
+search, automatic OSM preview and the OSM street background are unavailable.
+
+1. Zoom to level 9 or closer for a generalised [Shortbread](https://shortbread-tiles.org/schema/1.0/)
+   OSM preview. Click an area to inspect the cover class, load the object for editing
+   or leave a note. Click an unfilled location to load nearby data or place a note.
+   The preview has no editable IDs. The editor checks the actual polygons at that point.
+2. **Load OSM here** at level 16 or closer fetches full geometry from the
+   [OSM editing API](https://operations.osmfoundation.org/policies/api/) for one viewport.
+   The editor requests missing members of up to 12 land-cover relations sequentially.
+   A very large area with no vertices in the viewport may only appear in the preview.
+   If the request is too dense, zoom in. If a polygon is missing, try loading near its edge.
+3. Select an OSM polygon to change or remove its local cover, or **Draw area** for a new
+   polygon. Drawing adds an independent shape and does not split overlapping areas.
+   Compare **OSM** (source), **Local** (source with survey corrections and edits), and
+   **Differences** (survey differences and manual edits).
+4. **OSM** uses the same worldwide sources across the entire region. The Latemar
+   survey loads at level 11 in **Local** and **Differences**. **Local** uses
+   the survey inside its boundary, including browser review decisions. Click a trace
+   or a difference to review that polygon. **Differences** compares the survey to its
+   bundled OSM snapshot. The survey checkbox lets you inspect world coverage alone.
+5. Use **Manual edits** or the colored map dots to return to an edit. Reload OSM for
+   that area to see the shape of a modified or removed feature after reopening the map.
+   A purple warning means the underlying data changed. Inspect and reapply or undo.
+6. **Export diff** downloads a JSON patch of manual world edits. **Import** restores
+   patches, keeping existing edits on duplicate IDs. Browser storage is specific to the
+   origin and browser profile. Notes and survey reviews are stored separately.
+
+The `openberg-cover/v1` patch stores one record per changed object. A modification or
+removal records the OSM way/relation ID, version, original and proposed tags, a geometry
+fingerprint and a locator in latitude/longitude order. Only additions include full GeoJSON
+geometry (longitude/latitude). The source extract stays in memory. Removing cover hides
+it locally. The tool never sends edits to OSM. A patch is for local review and cannot
+be uploaded as an OSMChange file. Run `node --test tests/*.test.cjs` to check
+composition, source conflicts, patch parsing and multipolygon completion.
+
+The world view uses Leaflet 1.9.4 and osmtogeojson 3.0.0-beta.5 from `latemar/vendor/`.
+The same directory contains the bundled vector tile decoder using @mapbox/vector-tile
+2.0.4 and pbf 4.0.1. Preview tiles come from the [OSM vector tile service](https://operations.osmfoundation.org/policies/vector/).
+Place names are sent to [Nominatim](https://operations.osmfoundation.org/policies/nominatim/)
+only on submission. Map tiles are requested from the selected provider.
 
 ## Latemar imagery comparison
 
-Open [the Latemar map](latemar/index.html) directly in a browser. It runs offline
-and shows the Latemar area within South Tyrol. Use **Imagery** to switch between aerial and satellite
-imagery and **Cover layer** to switch between the refined coverage and the OpenStreetMap reference.
+Select **Review Latemar** or open [the survey](latemar/index.html#survey) directly.
+This offline view keeps its original imagery, OSM snapshot, traces, notes
+and review decisions for the Latemar area in South Tyrol.
+**Background imagery** offers aerial, infrared
+and satellite images. **Open aligned image…** loads a local JPEG, PNG or WebP for this session.
+The image must already match the full map extent and projection below. It stays in the browser.
+
+The **Land cover** switch keeps the current view and imagery. Each overlay remembers its
+own filters during the session.
+
+- **OSM** shows the bundled OpenStreetMap land-cover extract.
+- **Local** shows the refined polygons including corrections saved in this browser.
+- **Differences** highlights different cover in orange, gaps in the OSM extract in turquoise
+  and conflicting OSM classes in purple. Matching areas stay transparent. Click a highlight
+  to compare the tags, open the OSM object or review the local polygon. On returning to
+  Explore, the comparison reflects saved review decisions.
+
+Differences compares broad classes. It groups forest and wood together, groups grass,
+meadow and grassland together, and ignores leaf type. It compares boundaries by splitting
+areas wherever either layer changes. Local cover spans the full footprint. Gaps refer
+only to the selected OSM land-cover tags. The comparison does not identify OSM deletions.
+
 Use **Zoom to…** to inspect a detail. **Hold to compare** temporarily hides the polygons without
 changing your class filters. Set fill opacity to zero for outlines alone. Click or tap a polygon
 to see its cover type, tag and source. Press Escape or use the close button to dismiss the label.
-**Download GeoJSON** exports the selected layer in WGS 84 longitude and latitude.
+**Download GeoJSON** exports the whole selected layer in WGS 84 longitude and latitude.
+The differences export includes the local polygon ID and tag and all matching OSM IDs and tags.
+
+### Leaving notes for map corrections
+
+Run `python3 scripts/latemar_notes.py serve` and open [the local survey](http://127.0.0.1:8767/#survey).
+Right-click a location, describe the change and choose **Save note**. On touch screens,
+choose **Notes → Place a note**, then tap the map. Click a red dot to edit or resolve it.
+The **Notes** menu lists open and resolved items. Select a note there to zoom to it or reopen it.
+
+The server writes `data/latemar-notes.json` in this workspace. Run
+`python3 scripts/latemar_notes.py list` to see open notes with coordinates in the same
+pixel grid as `traces.txt`. After correcting the source and rebuilding the coverage, run
+`python3 scripts/latemar_notes.py resolve NOTE_ID`. Reload the map to see the revised layer.
+Resolution only changes the note status. Notes stay at their coordinates across rebuilds.
+
+Opening the HTML directly saves point notes in the browser instead. Use
+**Notes → Download notes as GeoJSON** to share them. After a coverage fix, record the
+exported note ID and version in `resolvedNotes` in `latemar/feedback.js`. Reloading the
+offline map resolves that version only. Later edits and reopened notes stay open.
+Point notes are separate from polygon reviews.
 
 ### Reviewing polygons
 
@@ -25,7 +115,8 @@ areas, individual original cover types, flagged boundaries and previously review
    boundary for later redrawing. Both actions save the selected class and any note, then advance.
    **S** skips without a decision. The arrows revisit other polygons. **Undo** reverses the last
    decision in this session.
-3. Decisions persist in local browser storage for this version of the layer. Drafts are temporary.
+3. Decisions persist in local browser storage. A new layer carries forward reviews for
+   matching outlines and original classes. Changed polygons need a fresh review. Drafts are temporary.
    Export before changing browsers, rebuilding the layer or clearing storage. The top download
    includes the full layer. **Download queue as GeoJSON** includes only the current queue.
    Class queues retain their original members after corrections. Saved features include
@@ -37,15 +128,21 @@ areas, individual original cover types, flagged boundaries and previously review
 The default [South Tyrol 2023 orthophoto](https://www.dati.gov.it/node/view-dataset/dataset?id=efd9ce5b-f265-4fc1-8f0b-fbb036cf772a)
 comes from the province's 20 cm aerial survey. The local 7960 × 7731 image is reprojected and cropped
 at roughly 1 m per ground pixel under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
-At close zoom, 17 local detail images from the same survey provide roughly 20 cm per pixel
-around 33 hand-traced `cover=stone` candidates. This initial sample covers the visible footprints
-of possible boulders. Small or shaded objects and boulders embedded in scree can be
-ambiguous. The close-ups are stored together in `stone-details.webp` in the order of
-`detailCentres` in `map.js`, with five 800 × 800 images per row.
+Use **Zoom to… → Latemar Labyrinth** or **Above Absam–Maierl** to inspect the boulder fields.
+At close zoom, the same survey provides roughly 20 cm per pixel. The original 17 close-ups
+are stored together in `stone-details.webp` in the order of `detailCentres` in `map.js`,
+with five 800 × 800 images per row. The map loads larger tiles from `details/` as they come
+into view. Their filenames give the top-left x and y in base orthophoto pixels.
+
+The 688 `cover=stone` candidates include hand traces and outlines extracted from the close-ups.
+The scan used local brightness, colour, adjacent shadows and shape to identify individual
+rock faces, separating touching faces at narrow points. All candidates remain flagged for review.
+Small stones, deep shade and blocks embedded in scree are particularly ambiguous.
+
 The alternate image is the EOxCloudless 2025 Sentinel-2 mosaic at roughly 10 m, under
 [CC BY-NC-SA 4.0](https://cloudless.eox.at/license-non-commercial).
 
-Both images span `[1283179.7703740646, 5836615.465848792, 1294311.7194533919, 5847427.445904016]`
+All three images span `[1283179.7703740646, 5836615.465848792, 1294311.7194533919, 5847427.445904016]`
 in EPSG:3857 (west, south, east, north at the outer pixel edges). The view and polygon export are clipped
 to [the provincial boundary](https://geonetwork1.civis.bz.it/geonetwork/srv/api/records/p_bz%3AAdministrativeUnits).
 
@@ -57,7 +154,10 @@ and can overlap or leave areas unmapped.
 The refined layer combines visual interpretation with image and terrain measurements. The editable
 [`cover-mask.png`](latemar/cover-mask.png) is an indexed land-cover grid aligned to the aerial image
 at about 1.93 m per cell. Its outlines use brightness, texture, near-infrared vegetation contrast,
-canopy height, slope and visual guides across the shadowed cliffs. No model was trained. Additional
+canopy height, slope and visual guides across the shadowed cliffs. The scrub revision uses
+groups of dark crown shadows and local image contrast alongside height and slope. This retains
+forest above 2,090 m where stands are visible and allows for clearings where the older surface
+measurements still show tall trees. No model was trained. Additional
 sources are South Tyrol's [2023 infrared imagery](https://data.civis.bz.it/dataset/ortofoto-2023-cir),
 [terrain](https://data.civis.bz.it/dataset/modello-digitale-del-terreno-dtm-25m) and
 [surface heights](https://data.civis.bz.it/dataset/modello-digitale-della-superficie-dsm-25m),
@@ -80,6 +180,11 @@ with GEOS 3.12 or later.
 ```sh
 python3 scripts/trace_latemar.py
 ```
+
+Both layer builders refresh `latemar/comparison.js` when the two inputs and the Python
+geometry dependencies are available. To rebuild only the boundary intersections, run
+`python3 scripts/build_latemar_diff.py`. The map disables Differences if the stored vertex
+order no longer matches the source geometry.
 
 ## Data
 

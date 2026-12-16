@@ -12,17 +12,10 @@ const reviewer = (() => {
     return;
   }
   const original = new Map(features.map(f => [f.id, { ...f.properties }]));
-  // A rebuild can reuse trace numbers. Isolate decisions by dataset contents.
-  let hash = 2166136261;
-  const raw = JSON.stringify(features);
-  for (let i = 0; i < raw.length; i++) hash = Math.imul(hash ^ raw.charCodeAt(i), 16777619);
-  const key = "latemar-review-v1-" + hash;
   const history = [];
   const drafts = new Map();
-  let saved = {};
-  let storageOK = true;
-  try { saved = JSON.parse(localStorage.getItem(key)) || {}; }
-  catch { storageOK = false; }
+  const store = readSurveyReviews(features);
+  let {saved, storageOK} = store;
   const decisions = saved.decisions || {};
   let items = [];
   let previousView;
@@ -39,7 +32,7 @@ const reviewer = (() => {
     });
   }
   features.forEach(apply);
-  if (Object.keys(decisions).length && coverage.value === "traced") loadAreas(sources.traced);
+  if (Object.keys(decisions).length && coverage.value !== "osm") loadAreas();
 
   const classes = Object.keys(styles).filter(tag => tag.startsWith("cover="));
   const scopes = [
@@ -62,7 +55,7 @@ const reviewer = (() => {
   function save(message = "") {
     saved = { decisions, queue: queue.value, id: reviewTarget?.feature.id };
     try {
-      localStorage.setItem(key, JSON.stringify(saved));
+      store.persist(saved);
       storageOK = true;
     } catch { storageOK = false; }
     el("save-status").textContent = storageOK
@@ -211,36 +204,27 @@ const reviewer = (() => {
     el("refocus").hidden = el("outline").hidden = !active;
     locationPicker.hidden = active;
     compareImage(false);
+    const picker = el("imagery-picker");
     if (active) {
-      const picked = coverage.value === "traced" && selection?.feature;
-      previousView = { zoom, centerX, centerY, source: coverage.value, image: basemap.value,
-        hidden: [...groups].filter(([,g]) => !g.checkbox.checked).map(([tag]) => tag) };
+      const localId = selection?.feature.properties.local_id;
+      const picked = localId ? features.find(f => f.id === localId) : coverage.value === "traced" && selection?.feature;
+      previousView = { zoom, centerX, centerY, source: coverage.value };
+      el("workbench").prepend(picker);
       showFeature(null);
       if (coverage.value !== "traced") {
         coverage.value = "traced";
-        loadAreas(sources.traced);
-      }
-      if (basemap.value !== "orthophoto") {
-        basemap.value = "orthophoto";
-        basemap.dispatchEvent(new Event("change"));
+        loadAreas();
       }
       if (picked) {
         queue.value = original.get(picked.id).tag;
         openQueue(picked.id);
       } else openQueue(saved.id);
     } else {
+      document.querySelector(".sidebar-top").prepend(picker);
       reviewTarget = null;
       ({ centerX, centerY, zoom } = previousView);
       coverage.value = previousView.source;
-      if (basemap.value !== previousView.image) {
-        basemap.value = previousView.image;
-        basemap.dispatchEvent(new Event("change"));
-      }
-      loadAreas(sources[coverage.value]);
-      for (const tag of previousView.hidden) {
-        if (groups.has(tag)) groups.get(tag).checkbox.checked = false;
-      }
-      updateLayers();
+      loadAreas();
       clampCenter();
     }
   }
@@ -267,7 +251,7 @@ const reviewer = (() => {
   el("previous").onclick = () => move(-1);
   el("next").onclick = () => move(1);
   document.addEventListener("keydown", event => {
-    if (!reviewing || event.target.matches("select, textarea, input") || event.altKey) return;
+    if (!reviewing || event.target.closest("#point-notes, #notes-toggle, #notes-place, select, textarea, input") || event.altKey) return;
     const key = event.key.toLowerCase();
     if (event.ctrlKey || event.metaKey) {
       if (key === "z" && !event.shiftKey) { event.preventDefault(); undo(); }
@@ -286,5 +270,10 @@ const reviewer = (() => {
   document.addEventListener("keyup", event => {
     if (reviewing && event.key === " ") compareImage(false);
   });
+  const requested = location.hash.split("/")[1];
+  if (original.has(requested)) {
+    selection = areas.find(a => a.feature.id === requested);
+    setMode(true);
+  }
   return { pick };
 })();

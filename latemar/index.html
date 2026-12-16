@@ -3,19 +3,106 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Latemar Group · Land cover</title>
+  <title>Land cover · OpenbergMap</title>
+  <link rel="stylesheet" href="vendor/leaflet.css">
   <link rel="stylesheet" href="style.css">
-  <script defer src="covers.js"></script>
-  <script defer src="traced.js"></script>
-  <script defer src="map.js"></script>
-  <script defer src="review.js"></script>
+  <link rel="stylesheet" href="world.css">
 </head>
 <body>
+<template id="world">
+  <header class="header">
+    <div>
+      <p class="location">OPENBERGMAP</p>
+      <h1>Land cover</h1>
+    </div>
+    <form id="find">
+      <input type="search" id="query" required placeholder="Place or latitude, longitude" aria-label="Place or latitude, longitude" autocomplete="off">
+      <button>Go</button>
+    </form>
+    <a class="export" href="#survey">Review Latemar ↗</a>
+  </header>
+  <main>
+    <section class="map" aria-label="World map">
+      <div id="world-map"></div>
+      <div class="world-actions">
+        <button id="fit-world">World</button>
+        <button id="latemar">Latemar</button>
+        <button id="peek" title="Hold to hide the overlay">Hold to compare</button>
+      </div>
+      <div id="drawing" hidden>
+        <select id="new-tag" aria-label="New cover"></select>
+        <button id="back-point">Undo point</button>
+        <button id="finish" class="primary">Finish</button>
+        <button id="cancel">Cancel</button>
+      </div>
+      <div role="status" id="notice" hidden></div>
+    </section>
+    <aside>
+      <div class="sidebar-top">
+        <div id="imagery-picker">
+          <label for="basemap">Background imagery</label>
+          <select id="basemap">
+            <option value="auto" id="auto-imagery">Auto · Esri World Imagery</option>
+            <option value="aerial">Esri World Imagery</option>
+            <option value="streets">OpenStreetMap</option>
+            <option value="custom">Custom XYZ tiles…</option>
+            <option value="blank">No background</option>
+          </select>
+          <form hidden id="xyz"><input aria-label="Tile URL" placeholder="https://…/{z}/{x}/{y}.jpg" type="url" required><button>Set</button></form>
+        </div>
+        <h2>Overlay</h2>
+        <form id="coverage" aria-label="Land cover overlay">
+          <label><input type="radio" name="overlay" value="osm"><span>OSM</span></label>
+          <label><input type="radio" name="overlay" value="local" checked><span>Local</span></label>
+          <label><input type="radio" name="overlay" value="diff"><span>Differences</span></label>
+        </form>
+        <p id="summary" aria-live="polite"></p>
+        <div class="opacity-control">
+          <label for="opacity">Fill opacity</label><output id="opacity-value" for="opacity">36%</output>
+          <input id="opacity" type="range" min="0" max="100" value="36">
+        </div>
+        <div class="actions">
+          <button class="primary" id="load-osm">Load OSM here</button>
+          <button id="draw">+ Draw area</button>
+        </div>
+        <div id="survey-panel" hidden>
+          <label id="survey-toggle"><input type="checkbox" id="survey-enabled" checked> Latemar survey</label>
+          <small id="survey-info" role="status"></small>
+          <select id="survey-detail" aria-label="Zoom to a survey detail">
+            <option value="">Zoom to detail…</option>
+            <option value="4460,2880">Latemar Labyrinth</option>
+            <option value="1815,6140">Above Absam–Maierl</option>
+            <option value="3830,895">Karersee</option>
+          </select>
+        </div>
+        <small id="preview-info" role="status"></small>
+        <small id="load-status" role="status"></small>
+        <div id="legend"></div>
+      </div>
+      <section class="changes">
+        <div class="line">
+          <h2>Manual edits</h2>
+          <button id="restore">Import</button>
+          <input type="file" id="import-file" accept=".json" hidden>
+          <button id="download">Export diff</button>
+        </div>
+        <p id="saved"></p>
+        <div id="edits"></div>
+        <div class="line"><h2>Notes</h2><button id="place">+ Place note</button></div>
+        <p>Right-click anywhere to leave a note.</p>
+        <div id="world-notes"></div>
+      </section>
+    </aside>
+  </main>
+  <footer><span id="position"></span><span>Changes stay in this browser. Nothing is uploaded to OSM.</span></footer>
+</template>
+<template id="survey">
   <header class="header">
     <div>
       <p class="location">SÜDTIROL, DOLOMITES</p>
       <h1>Latemar Group</h1>
     </div>
+    <a class="export" href="#world">← World map</a>
     <nav aria-label="Map mode">
       <button id="explore" aria-pressed="true">Explore</button>
       <button id="start-review" aria-pressed="false">Review</button>
@@ -34,6 +121,8 @@
       <div class="inspect">
         <select id="location" aria-label="Zoom to a detail">
           <option value="">Zoom to…</option>
+          <option value="4460,2880,430">Latemar Labyrinth</option>
+          <option value="1815,6140,480">Above Absam–Maierl</option>
           <option value="3830,895,510">Karersee</option>
           <option value="4900,855,1190">Carezza village</option>
           <option value="3840,3400,1450">North face</option>
@@ -46,6 +135,35 @@
       </div>
       <div class="north" aria-label="North is up"><span>↑</span>N</div>
       <div class="scale" aria-hidden="true"><span id="scale-line"></span><span id="scale-label"></span></div>
+      <button id="notes-toggle" aria-expanded="false" aria-controls="point-notes" title="Right-click the map to leave a note">Notes <b id="notes-count">0</b></button>
+      <section id="point-notes" aria-label="Map notes" hidden>
+        <div class="notes-row">
+          <strong id="notes-title">Map notes</strong>
+          <button id="notes-close" aria-label="Close map notes">×</button>
+        </div>
+        <div id="notes-browser">
+          <p>Right-click anywhere on the map to leave a note.</p>
+          <div class="notes-row">
+            <button id="notes-add">+ Place a note</button>
+            <select id="notes-filter" aria-label="Note status">
+              <option value="open">Open</option>
+              <option value="resolved">Resolved</option>
+            </select>
+          </div>
+          <div id="notes-list"></div>
+          <a id="notes-download" href="#" download>Download notes as GeoJSON</a>
+        </div>
+        <form id="notes-editor" hidden>
+          <p id="notes-position"></p>
+          <textarea id="notes-text" aria-label="Map note" placeholder="What needs fixing here?" rows="3" maxlength="1000" required></textarea>
+          <div class="notes-row">
+            <button type="button" id="notes-resolve">Resolve</button>
+            <button type="submit" id="notes-save">Save note</button>
+          </div>
+        </form>
+        <p id="notes-status" role="status"></p>
+      </section>
+      <div id="notes-place" hidden>Tap the map to place a note <button>Cancel</button></div>
       <div class="feature" id="feature" hidden>
         <output aria-live="polite" aria-atomic="true">
           <strong id="feature-type"></strong>
@@ -59,22 +177,27 @@
     </section>
     <aside aria-labelledby="covers-title">
       <div class="sidebar-top">
-        <h2 id="covers-title">Land cover</h2>
-        <p id="summary">Loading areas…</p>
-        <label class="basemap" for="coverage">
-          Cover layer
-          <select id="coverage">
-            <option value="traced">Refined land cover</option>
-            <option value="osm">OpenStreetMap reference</option>
-          </select>
-        </label>
-        <label class="basemap" for="basemap">
-          Imagery
+        <div id="imagery-picker">
+          <label for="basemap">Background imagery</label>
           <select id="basemap">
             <option value="orthophoto">Südtirol aerial · 2023</option>
+            <option value="infrared">Südtirol infrared · 2023</option>
             <option value="satellite">Sentinel-2 satellite · 2025</option>
+            <option value="custom" hidden>Local image</option>
+            <option value="browse">Open aligned image…</option>
           </select>
-        </label>
+          <input id="imagery-file" type="file" accept="image/jpeg,image/png,image/webp" hidden>
+          <small id="custom-extent" hidden>Image fitted to the full Latemar extent.</small>
+        </div>
+        <h2 id="covers-title">Land cover</h2>
+        <form id="coverage" aria-label="Land cover overlay">
+          <label><input type="radio" name="overlay" value="osm"><span>OSM</span></label>
+          <label><input type="radio" name="overlay" value="traced" checked><span>Local</span></label>
+          <label><input type="radio" name="overlay" value="diff"><span>Differences</span></label>
+        </form>
+        <p id="summary" aria-live="polite">Loading areas…</p>
+        <p id="diff-hint" hidden>Matching cover is clear. Select a highlight to compare OSM with your local map.</p>
+        <p id="diff-error" role="status" hidden>Rebuild the comparison to match the current map layers.</p>
         <label class="review-toggle" id="review-control"><input id="review" type="checkbox"> Outline areas needing review</label>
         <div class="opacity-control">
           <label for="opacity">Fill opacity</label>
@@ -121,9 +244,29 @@
   </main>
   <footer>
     <span id="orthophoto-credit">Imagery: <a href="https://www.dati.gov.it/node/view-dataset/dataset?id=efd9ce5b-f265-4fc1-8f0b-fbb036cf772a">Autonomous Province of Bolzano – South Tyrol</a>, Ortofoto 2023, reprojected and cropped · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a></span>
+    <span id="infrared-credit" hidden>Imagery: <a href="https://data.civis.bz.it/dataset/ortofoto-2023-cir">South Tyrol · Ortofoto 2023 CIR</a>, reprojected and cropped · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a></span>
     <span id="satellite-credit" hidden>Imagery: <a href="https://cloudless.eox.at/">EOxCloudless</a> by EOX IT Services GmbH (contains modified Copernicus Sentinel data 2025) · <a href="https://cloudless.eox.at/license-non-commercial">CC BY-NC-SA 4.0</a></span>
     <span id="terrain-credit">Cover derived from Südtirol aerial, CIR and elevation data · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a></span>
     <span>© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a></span>
   </footer>
+</template>
+<script>
+  // Keep the original file URL and storage origin for offline survey reviews.
+  const surveyMode = /^#survey(?:\/|$)/.test(location.hash);
+  const mode = surveyMode ? "survey" : "world";
+  document.body.className = mode;
+  document.body.append(document.getElementById(mode).content);
+  if (surveyMode) document.title = "Latemar Group · Land cover";
+  const scripts = surveyMode
+    ? ["survey-grid", "covers", "traced", "comparison", "differences", "map", "feedback", "review-store", "review", "notes"]
+    : ["vendor/leaflet", "vendor/osmtogeojson", "vendor/vector", "patch", "osm-cover", "feedback", "review-store", "differences", "survey-grid", "cover-layer", "world"];
+  for (const name of scripts) {
+    const script = document.createElement("script");
+    script.async = false;
+    script.src = name + ".js";
+    document.head.append(script);
+  }
+  window.addEventListener("hashchange", () => location.reload());
+</script>
 </body>
 </html>

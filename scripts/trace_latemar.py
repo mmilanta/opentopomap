@@ -101,11 +101,13 @@ def clean_slivers(keys, polygons):
     area = geo.area(geo.transform(polygons, pixels))
     tree = geo.STRtree(polygons)
     parent = np.arange(len(polygons))
+    stones = np.array([cover == "stone" for cover, _ in keys])
     for i in np.argsort(-area):
-        if area[i] >= 18 or keys[i][0] == "stone":
+        if area[i] >= 18 or stones[i]:
             continue
         near = tree.query(polygons[i])
-        near = near[area[near] > area[i]]
+        # Keep the traced footprint intact even if it shares the longest edge.
+        near = near[(area[near] > area[i]) & ~stones[near]]
         if not len(near):
             continue
         lengths = geo.length(geo.shared_paths(geo.get_exterior_ring(polygons[i]),
@@ -152,3 +154,6 @@ def main():
 
 if __name__ == "__main__":
     main()
+    if (SITE / "covers.js").exists():
+        from build_latemar_diff import build_comparison
+        build_comparison()
