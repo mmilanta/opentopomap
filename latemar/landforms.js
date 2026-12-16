@@ -181,7 +181,9 @@ function worldLandforms(map, notify) {
       refresh();
     }
   }
-  fetch("cache/landforms.json").then(r => r.ok ? r.json() : []).then(items => ingest(items, true))
+  const cached = window.localAssets.terrain
+    ? fetch("cache/landforms.json").then(r => r.ok ? r.json() : []) : Promise.resolve([]);
+  cached.then(items => ingest(items, true))
     .catch(() => {}).finally(() => { cacheReady = true; initialLoad(); });
   for (const id of new Set(Object.values(controls))) el(id).onchange = redraw;
   map.on("moveend resize", () => { redraw(); initialLoad(); });

@@ -299,16 +299,18 @@
     <span>© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a></span>
   </footer>
 </template>
-<script>
-  // Keep the original file URL and storage origin for offline survey reviews.
-  const surveyMode = /^#survey(?:\/|$)/.test(location.hash);
+<script type="module">
+  // Legacy file-based surveys still load directly from their local folder.
+  window.localAssets = location.protocol === "file:" ? {survey: true, terrain: false}
+    : await fetch("/api/local-assets").then(r => r.ok ? r.json() : {}).catch(() => ({}));
+  const surveyMode = window.localAssets.survey && /^#survey(?:\/|$)/.test(location.hash);
   const mode = surveyMode ? "survey" : "world";
   document.body.className = mode;
   document.body.append(document.getElementById(mode).content);
   if (surveyMode) document.title = "Latemar Group · Land cover";
   const scripts = surveyMode
     ? ["survey-grid", "covers", "traced", "comparison", "differences", "map", "feedback", "review-store", "review", "notes"]
-    : ["vendor/leaflet", "vendor/osmtogeojson", "vendor/vector", "patch", "osm-cover", "feedback", "review-store", "differences", "survey-grid", "cover-layer", "landforms", "relief", "world"];
+    : ["vendor/leaflet", "vendor/osmtogeojson", "vendor/vector", "patch", "osm-cover", ...(window.localAssets.survey ? ["feedback", "review-store"] : []), "differences", "survey-grid", "cover-layer", "landforms", "relief", "world"];
   scripts.unshift("map-store");
   for (const name of scripts) {
     const script = document.createElement("script");

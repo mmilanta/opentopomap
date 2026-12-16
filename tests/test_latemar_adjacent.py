@@ -4,6 +4,11 @@ from pathlib import Path
 import sys
 import unittest
 
+ASSETS = Path(__file__).resolve().parents[1] / "latemar"
+if not all((ASSETS / name).is_file() for name in
+           ("adjacent.js", "adjacent-traces.txt", "traced.js", "footprint.geojson")):
+    raise unittest.SkipTest("Local Latemar survey files are not installed")
+
 import shapely as geo
 from shapely.geometry import LineString, Point, Polygon, shape
 
