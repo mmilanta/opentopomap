@@ -64,7 +64,7 @@ export function areaTag(t) {
 }
 
 export function lineTag(t) {
-  if (t.natural === "cliff" || t.natural === "earth_bank") return `natural=${t.natural}`;
+  if (t.natural === "cliff" || t.natural === "earth_bank" || t.natural === "ridge") return `natural=${t.natural}`;
   for (const k of LINE_KEYS) {
     if (t[k]) return `${k}=${t[k]}`;
   }
@@ -269,6 +269,7 @@ export class OsmSpatialStore {
     this.db = new DatabaseSync(dbPath);
     this.db.exec(`
       PRAGMA journal_mode = WAL;
+      PRAGMA temp_store = MEMORY;
       PRAGMA synchronous = NORMAL;
 
       CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT);

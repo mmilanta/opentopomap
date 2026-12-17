@@ -224,6 +224,10 @@ export class ChromiumTileRenderer {
     await new Promise((r) => setTimeout(r, 150));
     for (const proc of this.procs) {
       try { proc.kill("SIGKILL"); } catch {}
+      // A Chromium helper can inherit these pipes and outlive the worker.
+      // Once rendering has finished they must not block the next zoom.
+      proc.stdout.destroy();
+      proc.stderr.destroy();
     }
     this.procs = [];
     if (this.server) {
