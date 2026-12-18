@@ -1,0 +1,80 @@
+{
+  "name": "Latemar & South Rosengarten — 4K LiDAR",
+  "format": "webp",
+  "tileSize": 256,
+  "dpr": 2,
+  "minzoom": 10,
+  "maxzoom": 17,
+  "maxDisplayZoom": 18.5,
+  "bounds": [
+    11.5,
+    46.33,
+    11.68,
+    46.46
+  ],
+  "center": [
+    11.59,
+    46.395,
+    13
+  ],
+  "tiles": [
+    "{z}/{x}/{y}.webp?v=20261218"
+  ],
+  "attribution": "© OpenStreetMap contributors · Elevation Mapterhorn (LiDAR / Copernicus DEM)",
+  "places": [
+    [
+      "Overview",
+      46.395,
+      11.59,
+      13
+    ],
+    [
+      "Latemar",
+      46.3846,
+      11.573,
+      16
+    ],
+    [
+      "Latemar Labyrinth",
+      46.3921,
+      11.583,
+      17
+    ],
+    [
+      "Karersee / Carezza",
+      46.4092,
+      11.5751,
+      16
+    ],
+    [
+      "Karerpass",
+      46.4046,
+      11.6082,
+      15
+    ],
+    [
+      "Rotwand / Roda di Vael",
+      46.4254,
+      11.6199,
+      16
+    ],
+    [
+      "Kölner Hütte",
+      46.4427,
+      11.612,
+      16
+    ],
+    [
+      "Gardeccia",
+      46.4472,
+      11.6401,
+      16
+    ],
+    [
+      "Obereggen",
+      46.385,
+      11.526,
+      15
+    ]
+  ]
+}
