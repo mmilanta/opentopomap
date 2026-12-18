@@ -117,10 +117,12 @@ class WebpEncWorker {
 
 function parseArgs(argv) {
   const opts = {
-    mbtiles: path.join(ROOT, "data", "dolomites_4k.mbtiles"),
+    mbtiles: path.join(ROOT, "data", "latemar_rosengarten_4k.mbtiles"),
     out: path.join(ROOT, "data", "gh-pages"),
-    minZoom: 10,
-    maxZoom: 15,
+    minZoom: null,
+    maxZoom: null,
+    centerZoom: null,
+    cacheBust: "",
     quality: 86,
     workers: Math.max(2, Math.min(8, os.cpus().length)),
   };
@@ -130,6 +132,8 @@ function parseArgs(argv) {
     else if (a === "--out") opts.out = path.resolve(next());
     else if (a === "--min-zoom") opts.minZoom = Number(next());
     else if (a === "--max-zoom") opts.maxZoom = Number(next());
+    else if (a === "--center-zoom") opts.centerZoom = Number(next());
+    else if (a === "--cache-bust") opts.cacheBust = next();
     else if (a === "--quality") opts.quality = Number(next());
     else if (a === "--workers") opts.workers = Number(next());
   }
@@ -141,6 +145,8 @@ async function main() {
   const binPath = ensureEncoderBin();
   const mb = new MBTilesStore(opts.mbtiles);
   const rawMeta = mb.getMetadata();
+  if (opts.minZoom == null) opts.minZoom = Number(rawMeta.minzoom ?? 10);
+  if (opts.maxZoom == null) opts.maxZoom = Number(rawMeta.maxzoom ?? 17);
 
   fs.rmSync(opts.out, { recursive: true, force: true });
   fs.mkdirSync(opts.out, { recursive: true });
@@ -202,11 +208,33 @@ async function main() {
     mb.close();
   }
 
-  const bounds = (rawMeta.bounds || "11.45,46.15,12.48,46.78").split(",").map(Number);
-  const center = (rawMeta.center || "11.965,46.465,12").split(",").map(Number);
+  const bounds = (rawMeta.bounds || "11.50,46.33,11.68,46.46").split(",").map(Number);
+  const center = (rawMeta.center || "11.59,46.395,13").split(",").map(Number);
+  const round5 = (v) => Math.round(v * 1e5) / 1e5;
+  const centerLon = round5(center[0]);
+  const centerLat = round5(center[1]);
+  const centerZ = opts.centerZoom ?? Math.min(13, opts.maxZoom);
+  const tileSuffix = opts.cacheBust ? `?v=${encodeURIComponent(opts.cacheBust)}` : "";
+  const hiZ = Math.min(opts.maxZoom, 16);
+  const detailZ = Math.min(opts.maxZoom, 17);
+  const candidatePlaces = [
+    ["Overview", round5((bounds[1] + bounds[3]) / 2), round5((bounds[0] + bounds[2]) / 2), centerZ],
+    ["Latemar", 46.3846, 11.573, hiZ],
+    ["Latemar Labyrinth", 46.3921, 11.5830, detailZ],
+    ["Karersee / Carezza", 46.4092, 11.5751, hiZ],
+    ["Karerpass", 46.4046, 11.6082, Math.min(opts.maxZoom, 15)],
+    ["Rotwand / Roda di Vael", 46.4254, 11.6199, hiZ],
+    ["Kölner Hütte", 46.4427, 11.6120, hiZ],
+    ["Gardeccia", 46.4472, 11.6401, hiZ],
+    ["Obereggen", 46.3850, 11.5260, Math.min(opts.maxZoom, 15)],
+  ];
+  const [bw, bs, be, bn] = bounds;
+  const places = candidatePlaces.filter(
+    ([, lat, lon]) => lat >= bs && lat <= bn && lon >= bw && lon <= be
+  );
 
   const metadata = {
-    name: rawMeta.name || "Dolomites — 4K LiDAR",
+    name: rawMeta.name || "Latemar & South Rosengarten — 4K LiDAR",
     format: "webp",
     tileSize: Number(rawMeta.tileSize || 256),
     dpr: Number(rawMeta.dpr || 2),
@@ -214,21 +242,10 @@ async function main() {
     maxzoom: opts.maxZoom,
     maxDisplayZoom: opts.maxZoom + 1.5,
     bounds,
-    center: [center[0], center[1], Math.min(12, opts.maxZoom)],
-    tiles: ["{z}/{x}/{y}.webp"],
+    center: [centerLon, centerLat, centerZ],
+    tiles: [`{z}/{x}/{y}.webp${tileSuffix}`],
     attribution: rawMeta.attribution || "© OpenStreetMap contributors · Elevation Mapterhorn LiDAR",
-    places: [
-      ["Whole Dolomites", 46.465, 11.96, 11],
-      ["Latemar", 46.3846, 11.573, 15],
-      ["Tre Cime", 46.6187, 12.3025, 15],
-      ["Marmolada", 46.4345, 11.8655, 15],
-      ["Sella / Sassolungo", 46.517, 11.795, 14],
-      ["Seceda / Odle", 46.599, 11.742, 15],
-      ["Rosengarten", 46.4225, 11.6225, 15],
-      ["Cortina / Tofane", 46.548, 12.085, 14],
-      ["Pale di S. Martino", 46.275, 11.845, 14],
-      ["Lago di Braies", 46.6943, 12.0854, 15],
-    ],
+    places,
   };
 
   fs.writeFileSync(path.join(opts.out, "metadata.json"), JSON.stringify(metadata, null, 2) + "\n");

@@ -1,11 +1,32 @@
 // Parallel headless Chromium Canvas 2D metatile renderer pool.
 // Spawns N headless Chromium workers sharing a single ephemeral loopback HTTP server,
 // rendering metatiles concurrently using lib/styles.js + lib/rock-contours.js + lib/tile-renderer.js.
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import fs from "node:fs";
 import http from "node:http";
 import os from "node:os";
 import path from "node:path";
+
+function resolveChromiumBin(preferred) {
+  const candidates = [
+    preferred,
+    process.env.CHROMIUM_BIN,
+    "chromium",
+    "chromium-browser",
+    "google-chrome-stable",
+    "google-chrome",
+  ].filter(Boolean);
+  for (const bin of candidates) {
+    if (bin.includes("/") && fs.existsSync(bin)) return bin;
+    try {
+      const found = execFileSync("which", [bin], { stdio: ["ignore", "pipe", "ignore"] })
+        .toString("utf8")
+        .trim();
+      if (found) return found;
+    } catch {}
+  }
+  return preferred || "chromium";
+}
 
 const HARNESS_HTML = `<!DOCTYPE html>
 <html lang="en">
@@ -54,9 +75,9 @@ const HARNESS_HTML = `<!DOCTYPE html>
 </html>`;
 
 export class ChromiumTileRenderer {
-  constructor(repoRoot, { chromiumBin = "chromium", workers = 1 } = {}) {
+  constructor(repoRoot, { chromiumBin = null, workers = 1 } = {}) {
     this.repoRoot = repoRoot;
-    this.chromiumBin = chromiumBin;
+    this.chromiumBin = resolveChromiumBin(chromiumBin);
     this.workerCount = Math.max(1, workers);
     this.server = null;
     this.procs = [];
