@@ -12,6 +12,24 @@ Use a local metric projection for distances and areas. Use integer OSM precision
 - For terrain, inspect high-resolution terrain elevation, contours, slope and relief illuminated from several directions together with imagery. Check DEM resolution, datum, artifacts, vegetation and source terms. Trace ridges along actual crests and cliffs at the upper break with the lower ground on the right in way direction. Verify against the [OSM cliff guidance](https://wiki.openstreetmap.org/wiki/Tag:natural%3Dcliff). Use review endpoints as constraints. Check paths, existing ridges, arêtes, gullies and rocks before creating duplicates. Steepness alone cannot establish a cliff.
 - Preserve area rings by **node ID**, with the same closing node. Open member ways can form a valid multipolygon. Reassemble outer shells, disconnected islands and inner holes independently of way orientation. Verify each member's role and that every member edge belongs to exactly one intended ring for that relation.
 
+## Avoid touching rings in land cover
+
+For this workflow, separate rings within one land-cover relation must never touch. Check inner–inner, inner–outer and outer–outer pairs. A geometry library can report a valid polygon despite point contacts. Test the boundaries explicitly, using both node IDs and projected segments to detect coincident positions with different IDs. Record the relation, roles, member ways and location of each problem. Distinguish touches from crossings and shared segments.
+
+Apply this check to the source, proposed geometry and reloaded OSC, including parent relations affected through member edits. Joining consecutive member ways into one ring is expected. Adjacent features in separate relations may share nodes or a common boundary way. Preserve those joins.
+
+Do not fill a hole or invent a narrow gap to silence a warning. Skip a same-tag merge or node collapse if it would recreate a touching ring. If no sound repair is available, keep the affected change out of the upload and report it.
+
+## Split and verify large multipolygons
+
+OSM [recommends about 300 members or fewer](https://wiki.openstreetmap.org/wiki/Relation#Size) for maintainability. Treat this as a design target separate from the server's technical limits. Count every member entry, including every way used to assemble a ring. Splitting an OSC into smaller files leaves relation sizes unchanged.
+
+1. Inspect the current full relation, its history and its parents. Check the parent relations of every way you plan to split. Record the original boundary edges, holes, connected components, member counts and contacts. Compare reported errors with this snapshot before choosing a repair.
+2. Separate disconnected patches first. For continuous areas, review possible divisions along mapped boundaries or narrow connections between clearings. Prefer existing vertices. Use one shared way for each new division, referenced as an outer by both neighbors. Keep the original relation ID on the section that best preserves its identity. Review which tags apply to each section.
+3. Preserve tagged features and outside memberships. When splitting a private untagged way, retain its ID on a substantial original section. Check for duplicate paths and orphan ways. Recount after adding all shared ways and split arcs. Leave room for future edits and skip merges that undo the repair.
+4. Run the [OSC size check](osc.md#local-audit) and replay the actual XML. For each relation, verify degree two at each boundary node, simple closed rings, role agreement, no repeated edges and no contacts between distinct rings. Confirm each new internal edge occurs exactly twice in different sections and each original boundary edge survives once across the split.
+5. For a structural repair, require an empty symmetric difference between the original area and the union of the sections. Check separately for overlapping interiors, lost holes and changes to neighboring features. Review a map of the divisions and inspect each original contact. Report the largest final relation, remaining contacts and any exceptions. Refresh the source before upload, especially if another mapper is considering a revert.
+
 ## Merge same-tag areas
 
 1. Define eligible features from the requested scope and receipts. Distinguish created features, modified originals and neighbors only used for context. Compare all tags, ignoring only structural `type=multipolygon` when comparing a simple area to a relation. Respect separately meaningful identities even with equal tags.

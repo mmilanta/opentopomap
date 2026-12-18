@@ -81,6 +81,7 @@ def audit(paths, args, limit):
         require(root.tag == "osmChange" and root.get("version") == "0.6",
                 f"expected osmChange 0.6 in {path}")
         local, counts, deleting = set(), Counter(), set()
+        multipolygon_sizes = []
         for section in root:
             action = section.tag
             guard = "if-unused" in section.attrib
@@ -98,6 +99,16 @@ def audit(paths, args, limit):
                     if k[0] == "node" and not guard:
                         require(args.allow_required_node_delete, f"unconditional node delete {k}")
                 else:
+                    if k[0] == "relation" and any(
+                        t.get("k") == "type" and t.get("v") == "multipolygon"
+                        for t in obj.findall("tag")
+                    ):
+                        size = len(children)
+                        multipolygon_sizes.append(size)
+                        maximum = args.max_multipolygon_members
+                        require(maximum is None or size <= maximum,
+                                f"multipolygon relation/{k[1]} has {size} members "
+                                f"(maximum {maximum}) in {path}")
                     for r in children:
                         require(r[0] in KINDS and r[1] and r not in removed and r not in deleting,
                                 f"invalid/deleted reference {r} from {k}")
@@ -117,6 +128,8 @@ def audit(paths, args, limit):
                 require(parent in outgoing and k not in outgoing[parent],
                         f"planned deletion {k} still referenced by {parent} after {path}")
         files.append(dict(file=str(path), count=len(local), actions=counts,
+                          multipolygons=len(multipolygon_sizes),
+                          largest_multipolygon_members=max(multipolygon_sizes, default=0),
                           sha256=hashlib.sha256(raw).hexdigest()))
     return seen, files
 
@@ -128,9 +141,13 @@ def main():
     cli.add_argument("--combined", type=Path, help="compare original OSC with ordered parts")
     cli.add_argument("--limit", type=int, help="maximum operations per part")
     cli.add_argument("--max-way-nodes", type=int, default=2000)
+    cli.add_argument("--max-multipolygon-members", type=int,
+                     help="reject created or modified multipolygons above this member count")
     cli.add_argument("--allow-required-node-delete", action="store_true",
                      help="permit explicitly reviewed unconditional node deletions")
     args = cli.parse_args()
+    if args.max_multipolygon_members is not None and args.max_multipolygon_members < 1:
+        cli.error("--max-multipolygon-members must be positive")
     try:
         actual, files = audit(args.files, args, args.limit)
         if args.combined:

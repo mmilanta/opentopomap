@@ -16,7 +16,8 @@ Start at the user's current stage. For a status question, verify existing change
 ## Choose the task
 
 - **Map edits or review notes**. Read [Editing and JSON](references/editing.md). Trace manually when requested. Keep a small local diff and resolve notes only after checking their location in the saved result.
-- **New cover, terrain, double borders, merges or close vertices**. Read [Geometry checks](references/geometry.md) before altering geometry. Protect original identities, tags and shared references. Record unresolved ambiguities.
+- **New cover, terrain, double borders, merges or close vertices**. Read [Geometry checks](references/geometry.md) before altering geometry. Protect original identities, tags and shared references. Keep distinct rings of each land-cover multipolygon disjoint, even at a single point.
+- **Large multipolygons and repairs**. Aim for at most 300 members per relation. Follow the [split and replay checks](references/geometry.md#split-and-verify-large-multipolygons) before merging areas or exporting land cover. Check final member counts in the OSC and ring contacts after replay. Hold back unresolved repairs.
 - **Export, split, recover, or verify**. Read [OSC and publication](references/osc.md). It includes offline commands, limits, dependencies, ID mapping, conflict handling and evidence of completion.
 
 Use the bundled Python 3.9+ scripts for local structural checks and comparison with downloaded changesets. They perform no uploads. Check geometry separately. A file that parses, a successful HTTP response, and an exact published match answer different questions.

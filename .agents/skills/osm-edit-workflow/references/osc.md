@@ -5,14 +5,16 @@
 Use Python 3.9+ and set `SKILL` to this skill's installed directory. These helpers are offline. Use the current [OSM capabilities](https://api.openstreetmap.org/api/0.6/capabilities.json) for the target server's way, relation and changeset limits. The numbers below are examples from Latemar.
 
 ```sh
-python3 "$SKILL/scripts/check_osc.py" proposal.osc --base before.osm
+python3 "$SKILL/scripts/check_osc.py" proposal.osc --base before.osm --max-multipolygon-members 300
 python3 "$SKILL/scripts/check_osc.py" 01-merge.osc 02-unused-nodes.osc \
   --combined proposal.osc --limit 10000 --max-way-nodes 2000 --base before.osm
 ```
 
 The first command checks the proposal. The second compares the ordered parts against the unsplit original using globally unique placeholder IDs. Each object must occur once across the sequence. The comparison preserves section action, conditional deletion flags, tag and member order and payloads, ignoring XML formatting. Output includes counts and SHA-256 hashes. Compare before any server ID substitution. A pending join that still refers to another file's placeholders will fail by design.
 
-`--base` expects positive-ID, versioned, pre-edit OSM XML with all affected references and parents. Omit it for a structural check only. The helper checks versions and known references, not completeness of the extract, resulting topology, classification, relation size, source rights or live state. Check these independently. It rejects unconditional node deletion by default. Do not relax this just to pass the check.
+The checker reports the count and largest size of created and modified `type=multipolygon` relations in each file. Use `--max-multipolygon-members 300` for land-cover proposals, including ordered parts, to reject larger relations. Without the option, the size report is informational. Review affected parents absent from the XML separately. Always [check ring contacts and coverage after replay](geometry.md#split-and-verify-large-multipolygons).
+
+`--base` expects positive-ID, versioned, pre-edit OSM XML with all affected references and parents. Omit it for a structural check only. The helper checks versions and known references. Check extract completeness, resulting topology, classification, source rights and live state independently. It rejects unconditional node deletion by default. Do not relax this just to pass the check.
 
 ## Write, split and replay
 
