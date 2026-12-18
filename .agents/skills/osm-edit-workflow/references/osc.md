@@ -14,6 +14,8 @@ The first command checks the proposal. The second compares the ordered parts aga
 
 The checker reports the count and largest size of created and modified `type=multipolygon` relations in each file. Use `--max-multipolygon-members 300` for land-cover proposals, including ordered parts, to reject larger relations. Without the option, the size report is informational. Review affected parents absent from the XML separately. Always [check ring contacts and coverage after replay](geometry.md#split-and-verify-large-multipolygons).
 
+With `--base`, inspect `stone_outer_review` for every part. The checker flags closed `natural=stone` ways listed directly as `outer` in forest, wood or scrub multipolygons. It compares all supplied memberships before and after each part, including unchanged parents. The statuses `added`, `removed` and `retained` describe membership matches. Review the [actual geometry](geometry.md#stones-and-reused-boundaries) before drawing conclusions. A split can change relation IDs while retaining a conflict. The check cannot detect separate coincident ways, multi-way rings, implicit roles or missing parents. Without a base the field is `null`.
+
 `--base` expects positive-ID, versioned, pre-edit OSM XML with all affected references and parents. Omit it for a structural check only. The helper checks versions and known references. Check extract completeness, resulting topology, classification, source rights and live state independently. It rejects unconditional node deletion by default. Do not relax this just to pass the check.
 
 ## Write, split and replay
@@ -39,5 +41,7 @@ Add `--result receipt.xml` to supply the original `diffResult`. Without it the h
 4. Maintain separate states for planned, exported, submitted, matched and still unresolved. After verified publication use the accepted positive IDs and current versions as the next baseline. Archive the old patch and receipts, retain open notes and unrelated pending work, and avoid applying historical creations a second time.
 
 ## Publication boundary
+
+When a mapper reports a problem, check the cited versions and parent roles against the current graph. Distinguish geometric defects, incorrect tags and maintenance concerns. For a reply, explain which steps used scripts or AI, what was manually reviewed and how the upload was initiated. State exactly which fixes were verified and which warnings remain. A scoped repair that introduced no new errors can still leave inherited issues. Coordinate with anyone considering a revert before another upload.
 
 Before a requested upload check the [API documentation](https://wiki.openstreetmap.org/wiki/API_v0.6), [automated edit code](https://wiki.openstreetmap.org/wiki/Automated_Edits_code_of_conduct), [import guidelines](https://wiki.openstreetmap.org/wiki/Import/Guidelines) and relevant local guidance for applicability. Confirm source rights, attribution, required discussion, accurate changeset descriptions, review and recovery arrangements. Never treat a local proposal or successful earlier upload as proof of permission. Recheck live versions and parents immediately before a public mutation. If the user only requested files or verification, deliver those locally and stop.

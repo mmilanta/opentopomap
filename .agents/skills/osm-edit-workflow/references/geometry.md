@@ -12,6 +12,20 @@ Use a local metric projection for distances and areas. Use integer OSM precision
 - For terrain, inspect high-resolution terrain elevation, contours, slope and relief illuminated from several directions together with imagery. Check DEM resolution, datum, artifacts, vegetation and source terms. Trace ridges along actual crests and cliffs at the upper break with the lower ground on the right in way direction. Verify against the [OSM cliff guidance](https://wiki.openstreetmap.org/wiki/Tag:natural%3Dcliff). Use review endpoints as constraints. Check paths, existing ridges, arêtes, gullies and rocks before creating duplicates. Steepness alone cannot establish a cliff.
 - Preserve area rings by **node ID**, with the same closing node. Open member ways can form a valid multipolygon. Reassemble outer shells, disconnected islands and inner holes independently of way orientation. Verify each member's role and that every member edge belongs to exactly one intended ring for that relation.
 
+## Stones and reused boundaries
+
+Map the dominant, verifiable cover. Prefer a simple closed way when one outline describes the feature. Avoid cutting a hole for every small object, shadow or color variation. A visually continuous map does not require every square metre to belong to exactly one feature.
+
+- Use [natural=stone](https://wiki.openstreetmap.org/wiki/Tag:natural%3Dstone) for a notable freestanding boulder. Use a node if its outline cannot be traced reliably, or an accurate outline when warranted and requested. Check for an existing point before drawing an area. Preserve its identity, tags and memberships where possible, and avoid representing one object twice.
+- Scattered stones can coexist with [grassland](https://wiki.openstreetmap.org/wiki/Tag:natural%3Dgrassland). The [stones=yes proposal](https://wiki.openstreetmap.org/wiki/Proposal%3AStone%3D%2A) was withdrawn. Reserve [blockfield](https://wiki.openstreetmap.org/wiki/Tag:natural%3Dblockfield) for ground covered by large blocks. Use [fell](https://wiki.openstreetmap.org/wiki/Tag:natural%3Dfell) where above-tree-line vegetation supports it. Do not use it as a catch-all for uncertain cover.
+
+### Before reusing or removing a way
+
+1. Inspect the way, node uses, relation history and **every parent role**. An untagged closed way can define an entire vegetated island. Matching coordinates alone do not justify adding a tag. Rebuild each parent and compare its components and holes to the feature footprint.
+2. A stone that exactly doubles as a forest or scrub outer needs review. An inner excludes that footprint, so it has a different meaning. Sharing only part of an edge can be intentional. Check geometry even when different IDs or several ways describe the same ring. Repeat after any split, merge or retag.
+3. If retaining a stone, remove only confirmed incorrect memberships and preserve unrelated boundaries. If removing one, determine which cover belongs underneath. Remove the corresponding inner only when the whole hole should be filled. For a stone on the edge of a larger hole, follow the surviving boundary and preserve the rest of the hole. Check for remaining uses before deleting the way and conditionally remove only unused, untagged nodes.
+4. Replay the exported XML. Verify the intended classification at each selected footprint, unchanged cover outside them, and no new gaps, overlaps, contacts or orphan objects. Compare each cover class separately. A forest-to-grassland change can leave the combined footprint identical. A purely structural split can preserve an existing classification mistake.
+
 ## Avoid touching rings in land cover
 
 For this workflow, separate rings within one land-cover relation must never touch. Check inner–inner, inner–outer and outer–outer pairs. A geometry library can report a valid polygon despite point contacts. Test the boundaries explicitly, using both node IDs and projected segments to detect coincident positions with different IDs. Record the relation, roles, member ways and location of each problem. Distinguish touches from crossings and shared segments.

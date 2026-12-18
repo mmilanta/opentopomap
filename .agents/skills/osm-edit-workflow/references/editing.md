@@ -8,6 +8,12 @@ Use permitted, dated orthophotos at a useful scale. Check alignment against reli
 
 For manual tracing, inspect every requested sector and its joins. Use a coverage index or review grid to track omissions. Avoid pixel classification and automated interpolation of missing cover. Use computation to check geometry. Distinguish forest canopy from low scrub using crowns, shadows and continuity. Separate coherent bedrock from loose scree and individual boulders. Preserve real gaps and mixed areas. Leave ambiguous claims for review. For elevation-assisted lines see [geometry.md](geometry.md).
 
+## Review a group of small features
+
+Show an overview with landmarks and selectable locations alongside matched close-ups of the imagery, current OSM and replayed proposal. Allow the reviewer to hide outlines and inspect each cover layer. Show typed IDs, area, parent tags and roles. Distinguish the full inventory from a filtered list of suspected errors. Area can help sort the review queue. It cannot establish that a feature should be removed.
+
+Record decisions by typed ID and version against the reviewed snapshot. Keep unreviewed features distinct from accepted ones. If a location name covers several clusters, establish which group the user means before deleting anything. Freeze the selected IDs and verify them against the final OSC. At Mayrl Alm, only 38 of 179 nearby stone ways were selected. The separate Labyrinth case was outside scope.
+
 ## OpenbergMap project adapter
 
 Use these paths from the project root **only when present**. Inspect current implementations before relying on the contract. Elsewhere follow the host editor's schema or keep versioned before/after primitives and explicit actions in a separate working JSON document.

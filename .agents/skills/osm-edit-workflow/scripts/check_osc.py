@@ -32,7 +32,57 @@ def refs(obj):
             raise ValueError(f"unexpected {child.tag} in {identity(obj)}")
 
 
-def snapshot(path):
+class StoneReview:
+    """Track closed stone ways used directly as vegetation outers in the supplied graph."""
+
+    def __init__(self):
+        self.stones = set()
+        self.outers = {}
+
+    def update(self, obj, deleted=False):
+        if obj.tag not in ("way", "relation"):
+            return
+        oid = int(obj.attrib["id"])
+        tags = {} if deleted else {t.get("k"): t.get("v") for t in obj.findall("tag")}
+        if obj.tag == "way":
+            self.stones.discard(oid)
+            if tags.get("natural") == "stone":
+                nodes = obj.findall("nd")
+                if len(nodes) >= 4 and nodes[0].get("ref") == nodes[-1].get("ref"):
+                    self.stones.add(oid)
+            return
+
+        self.outers.pop(oid, None)
+        if tags.get("type") != "multipolygon":
+            return
+        if tags.get("landuse") == "forest":
+            cover = "landuse=forest"
+        elif tags.get("natural") in ("wood", "scrub"):
+            cover = "natural=" + tags["natural"]
+        else:
+            return
+        self.outers[oid] = (cover, {int(m.attrib["ref"]) for m in obj.findall("member")
+                                   if m.get("type") == "way" and m.get("role") == "outer"})
+
+    def candidates(self):
+        return {(way, relation, cover) for relation, (cover, members) in self.outers.items()
+                for way in members & self.stones}
+
+    def changes_since(self, before):
+        after = self.candidates()
+        findings = []
+        for match in sorted(before | after):
+            way, relation, cover = match
+            status = "retained"
+            if match not in before:
+                status = "added"
+            elif match not in after:
+                status = "removed"
+            findings.append(dict(way=way, relation=relation, cover=cover, status=status))
+        return findings
+
+
+def snapshot(path, review):
     versions, users = {}, defaultdict(set)
     root = ET.parse(path).getroot()
     require(root.tag == "osm", "supply pre-edit OSM XML for --base")
@@ -43,6 +93,7 @@ def snapshot(path):
         require(k[1] > 0 and k not in versions and "action" not in obj.attrib,
                 f"expected unique, published objects in base at {k}")
         versions[k] = int(obj.attrib["version"])
+        review.update(obj)
         for r in refs(obj):
             users[r].add(k)
     return versions, users
@@ -73,7 +124,8 @@ def record(action, conditional, obj, max_nodes):
 
 def audit(paths, args, limit):
     seen, removed, outgoing = {}, set(), {}
-    versions, users = snapshot(args.base) if args.base else ({}, defaultdict(set))
+    review = StoneReview()
+    versions, users = snapshot(args.base, review) if args.base else ({}, defaultdict(set))
     files = []
     for path in paths:
         raw = path.read_bytes()
@@ -81,6 +133,7 @@ def audit(paths, args, limit):
         require(root.tag == "osmChange" and root.get("version") == "0.6",
                 f"expected osmChange 0.6 in {path}")
         local, counts, deleting = set(), Counter(), set()
+        before = review.candidates()
         multipolygon_sizes = []
         for section in root:
             action = section.tag
@@ -91,6 +144,8 @@ def audit(paths, args, limit):
                 k = identity(obj)
                 require(k not in seen, f"repeated object {k} in {path}")
                 sig, children = record(action, guard, obj, args.max_way_nodes)
+                if args.base:
+                    review.update(obj, deleted=action == "delete")
                 if args.base and k[1] > 0:
                     require(versions.get(k) == int(obj.attrib["version"]),
                             f"missing or stale base object {k}")
@@ -128,6 +183,7 @@ def audit(paths, args, limit):
                 require(parent in outgoing and k not in outgoing[parent],
                         f"planned deletion {k} still referenced by {parent} after {path}")
         files.append(dict(file=str(path), count=len(local), actions=counts,
+                          stone_outer_review=review.changes_since(before) if args.base else None,
                           multipolygons=len(multipolygon_sizes),
                           largest_multipolygon_members=max(multipolygon_sizes, default=0),
                           sha256=hashlib.sha256(raw).hexdigest()))
